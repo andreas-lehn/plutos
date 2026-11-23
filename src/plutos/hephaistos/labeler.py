@@ -12,62 +12,25 @@ from ..chart import MarketModel, Chart, Candle
 from . import config
 
 
-def low_high_diff(chart: Chart, index: int, window_size: int):
-    """ calculates in a given chart intervall low, high and change """
-
-    min_low, max_low, min_high, max_high = None, None, None, None
-    for i in range(index, index + window_size):
-        candle = chart[i]
-        if not min_low:
-            min_low  = max_low  = candle.low
-            min_high = max_high = candle.high
-        else:
-            min_low  = min(min_low, candle.low)
-            max_low  = max(max_low, candle.low)
-            min_high = min(min_high, candle.high)
-            max_high = max(max_high, candle.high)
-    return min_low, max_low, min_high, max_high
-
-
-def is_short_precondition(swing_high: int, close: int) -> bool:
-    return (
-            close < swing_high - config.MIN_SWING_DISTANCE 
-        and close > swing_high - config.RISK 
-    )
-
-def is_short_signal(swing_high: int, close: int, min_high: int, max_high: int) -> bool:
-    return (
-            min_high < close - config.PROFIT
-        and max_high < swing_high
-    )
-
-def is_long_precondition(swing_low: int, close: int) -> bool:
-    return (
-            close > swing_low + config.MIN_SWING_DISTANCE
-        and close < swing_low + config.RISK
-    )
-
-def is_long_signal(swing_low: int, close: int, min_low: int, max_low: int) -> bool:
-    return (
-            max_low > close + config.PROFIT
-        and min_low > swing_low
-    )
-
-def label_candle(chart: Chart, index):
-    """ labels candle at index """
-    candle = chart[index]
-    close = candle.close
-    min_low, max_low, min_high, max_high = low_high_diff(chart, index + 1, config.WINDOW_SIZE)     
-    candle.target_short = is_short_signal(candle.swing_high, close, min_high, max_high)
-    candle.target_long = is_long_signal(candle.swing_low, close, min_low, max_low)
-
 def label(chart: Chart):
     """ label a chart """
     for i, candle in enumerate(chart):
-        candle.target_short = False
-        candle.target_long = False
-        if len(chart) > config.WINDOW_SIZE + 1:
-            label_candle(chart, i - config.WINDOW_SIZE)
+        candle.pre_short, candle.target_short = False, False
+        candle.pre_long,  candle.target_long  = False, False
+        if i > 2:
+            candle_1 = chart[i - 1]
+            candle_2 = chart[i - 2]
+            delta_1 = (  candle.average - candle_1.average) / candle_1.average
+            delta_2 = (candle_1.average - candle_2.average) / candle_2.average
+            candle.pre_short = delta_1 < -config.TREND_FACTOR and delta_2 < -config.TREND_FACTOR
+            candle.pre_long  = delta_1 >  config.TREND_FACTOR and delta_2 >  config.TREND_FACTOR
+
+        if i < len(chart) - 2:
+            candle_1 = chart[i + 1]
+            candle_2 = chart[i + 2]
+            delta = (candle_2.average - candle_1.average) / candle_1.average
+            candle.target_short = delta < -config.WIN_FACTOR
+            candle.target_long  = delta >  config.WIN_FACTOR
 
 
 def generate_chart(file: Path, candle_size: int) -> Chart:  # pragma: no cover
@@ -92,7 +55,7 @@ def label_cmd(file: Path): # pragma: no cover
     file_parts['content'] = 'labeled-chart'
     chart_file = marketdata.assemble_path(file_parts)
 
-    fieldnames = Candle.FIELDNAMES + ['target_short', 'target_long']
+    fieldnames = Candle.FIELDNAMES + ['pre_short', 'target_short', 'pre_long', 'target_long']
     with open(chart_file, 'w', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()

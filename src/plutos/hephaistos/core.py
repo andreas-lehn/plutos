@@ -82,32 +82,32 @@ class FeatureGenerator:
         ema_slow = candle.ema_slow
         ema_spread = candle.ema_spread
         volume = candle.volume
-        #data['index'] = candle.index
-        data['open']  = relative_change(candle.open, average)
-        data['low']   = relative_change(candle.low, average)
-        data['high']  = relative_change(candle.high, average)
+        data['index'] = candle.index
+        #data['open']  = relative_change(candle.open, average)
+        #data['low']   = relative_change(candle.low, average)
+        #data['high']  = relative_change(candle.high, average)
         data['close'] = relative_change(candle.close, average)
 
         data['atr']   = candle.atr / average
-        data['range'] = candle.range / candle.atr
-        data['delta'] = candle.delta / candle.atr
+        #data['range'] = candle.range / candle.atr
+        #data['delta'] = candle.delta / candle.atr
         
-        data['ema_fast']   = relative_change(ema_fast, average)
+        #data['ema_fast']   = relative_change(ema_fast, average)
         data['ema_slow']   = relative_change(ema_slow, average)
-        data['ema_spread'] = candle.ema_spread / candle.ema_slow
+        #data['ema_spread'] = candle.ema_spread / candle.ema_slow
         
         data['swing_low']     = relative_change(candle.swing_low, average)
-        data['swing_low_age'] = candle.swing_low_age
-        data['swing_low_dt']  = candle.swing_low_dt
+        #data['swing_low_age'] = candle.swing_low_age
+        #data['swing_low_dt']  = candle.swing_low_dt
         
         data['swing_high']     = relative_change(candle.swing_high, average)
-        data['swing_high_age'] = candle.swing_high_age
-        data['swing_high_dt']  = candle.swing_high_dt
+        #data['swing_high_age'] = candle.swing_high_age
+        #data['swing_high_dt']  = candle.swing_high_dt
 
-        data['close_to_swing_low']  = relative_change(candle.swing_low, candle.close)
-        data['close_to_swing_high'] = relative_change(candle.swing_high, candle.close)
-        data['high_to_swing_high']  = relative_change(candle.swing_high, high)
-        data['low_to_swing_low']    = relative_change(candle.swing_low, low)
+        #data['close_to_swing_low']  = relative_change(candle.swing_low, candle.close)
+        #data['close_to_swing_high'] = relative_change(candle.swing_high, candle.close)
+        #data['high_to_swing_high']  = relative_change(candle.swing_high, high)
+        #data['low_to_swing_low']    = relative_change(candle.swing_low, low)
 
         candle_1 = chart[-2]
         low_1 = candle_1.low
@@ -117,16 +117,17 @@ class FeatureGenerator:
         ema_slow_1 = candle_1.ema_slow
         ema_spread_1 = candle_1.ema_spread
         volume_1 = candle_1.volume
-        data['open_1']       = relative_change(candle.open, candle_1.open) 
-        data['low_1']        = relative_change(low, low_1)
+        #data['open_1']       = relative_change(candle.open, candle_1.open) 
+        #data['low_1']        = relative_change(low, low_1)
         data['average_1']    = relative_change(average, average_1)
-        data['high_1']       = relative_change(high, high_1)
-        data['close_1']      = relative_change(candle.close, candle_1.close)
-        data['ema_fast_1']   = relative_change(ema_fast, ema_fast_1)
+        #data['high_1']       = relative_change(high, high_1)
+        #data['close_1']      = relative_change(candle.close, candle_1.close)
+        #data['ema_fast_1']   = relative_change(ema_fast, ema_fast_1)
         data['ema_slow_1']   = relative_change(ema_slow, ema_slow_1)
-        data['ema_spread_1'] = relative_change(ema_spread, ema_spread_1)
+        #data['ema_spread_1'] = relative_change(ema_spread, ema_spread_1)
         data['volume_1']     = relative_change(volume, volume_1)
-
+        data['impulse']      = abs(average - average_1) / candle.atr
+  
         candle_2 = chart[-3]
         low_2 = candle_2.low
         average_2 = candle_2.average
@@ -135,20 +136,20 @@ class FeatureGenerator:
         ema_slow_2 = candle_2.ema_slow
         ema_spread_2 =candle_2.ema_spread
         volume_2 = candle_2.volume
-        data['low_2']        = relative_change(low, low_2)
-        data['average_2']    = relative_change(average, average_2)
-        data['high_2']       = relative_change(high, high_2)
-        data['ema_fast_2']   = relative_change(ema_fast, ema_fast_2)
-        data['ema_slow_2']   = relative_change(ema_slow, ema_slow_2)
-        data['ema_spread_2'] = relative_change(ema_spread, ema_spread_2)
-        data['volume_2']     = relative_change(volume, volume_2)
+        #data['low_2']        = relative_change(low, low_2)
+        #data['average_2']    = relative_change(average, average_2)
+        #data['high_2']       = relative_change(high, high_2)
+        #data['ema_fast_2']   = relative_change(ema_fast, ema_fast_2)
+        #data['ema_slow_2']   = relative_change(ema_slow, ema_slow_2)
+        #data['ema_spread_2'] = relative_change(ema_spread, ema_spread_2)
+        #data['volume_2']     = relative_change(volume, volume_2)
 
-        data['a_low']        = delta_change(low, low_1, low_2)
+        #data['a_low']        = delta_change(low, low_1, low_2)
         data['a_average']    = delta_change(average, average_1, average_2)
-        data['a_high']       = delta_change(high, high_1, high_2)
-        data['a_ema_fast']   = delta_change(ema_fast, ema_fast_1, ema_fast_2)
+        #data['a_high']       = delta_change(high, high_1, high_2)
+        #data['a_ema_fast']   = delta_change(ema_fast, ema_fast_1, ema_fast_2)
         data['a_ema_slow']   = delta_change(ema_slow, ema_slow_1, ema_slow_2)
-        data['a_ema_spread'] = delta_change(ema_spread, ema_spread_1, ema_spread_2)
+        #data['a_ema_spread'] = delta_change(ema_spread, ema_spread_1, ema_spread_2)
         data['a_volume']     = delta_change(volume, volume_1, volume_2)
 
         candle_3 = chart[-4]
@@ -156,55 +157,63 @@ class FeatureGenerator:
         ema_fast_3 = candle_3.ema_fast
         ema_slow_3 = candle_3.ema_slow
         ema_spread_3 = candle_3.ema_spread
-        data['average_3']    = relative_change(average, average_3)
-        data['ema_fast_3']   = relative_change(ema_fast, ema_fast_3) 
-        data['ema_slow_3']   = relative_change(ema_slow, ema_slow_3) 
-        data['ema_spread_3'] = relative_change(ema_spread, ema_spread_3) 
+        #data['average_3']    = relative_change(average, average_3)
+        #data['ema_fast_3']   = relative_change(ema_fast, ema_fast_3) 
+        #data['ema_slow_3']   = relative_change(ema_slow, ema_slow_3) 
+        #data['ema_spread_3'] = relative_change(ema_spread, ema_spread_3) 
 
         candle_5 = chart[-6]
         average_5 = candle_5.average
         ema_fast_5 = candle_5.ema_fast
         ema_slow_5 = candle_5.ema_slow
         ema_spread_5 = candle_5.ema_spread
-        data['average_5']    = relative_change(average, average_5)
-        data['ema_fast_5']   = relative_change(ema_fast, ema_fast_5) 
-        data['ema_slow_5']   = relative_change(ema_slow, ema_slow_5) 
-        data['ema_spread_5'] = relative_change(ema_spread, ema_spread_5) 
+        #data['average_5']    = relative_change(average, average_5)
+        #data['ema_fast_5']   = relative_change(ema_fast, ema_fast_5) 
+        #data['ema_slow_5']   = relative_change(ema_slow, ema_slow_5) 
+        #data['ema_spread_5'] = relative_change(ema_spread, ema_spread_5) 
 
         candle_9 = chart[-10]
         average_9 = candle_9.average
         ema_fast_9 = candle_9.ema_fast
         ema_slow_9 = candle_9.ema_slow
         ema_spread_9 = candle_9.ema_spread
-        data['average_9']    = relative_change(average, average_9)
-        data['ema_fast_9']   = relative_change(ema_fast, ema_fast_9) 
-        data['ema_slow_9']   = relative_change(ema_slow, ema_slow_9) 
-        data['ema_spread_9'] = relative_change(ema_spread, ema_spread_9) 
+        #data['average_9']    = relative_change(average, average_9)
+        #data['ema_fast_9']   = relative_change(ema_fast, ema_fast_9) 
+        #data['ema_slow_9']   = relative_change(ema_slow, ema_slow_9) 
+        #data['ema_spread_9'] = relative_change(ema_spread, ema_spread_9) 
 
         return data
 
     FEATURE_FIELDNAMES = [
-       #'index',
-       'open', 'low', 'high', 'close',
-       'atr', 'range', 'delta',
-       'ema_fast', 'ema_slow', 'ema_spread',
-       'swing_low', 'swing_low_age', 'swing_low_dt',
-       'swing_high', 'swing_high_age', 'swing_high_dt',
-       'close_to_swing_low', 'close_to_swing_high', 'high_to_swing_high', 'low_to_swing_low',
-       'open_1', 'low_1', 'average_1', 'high_1', 'close_1', 'ema_fast_1', 'ema_slow_1', 'ema_spread_1', 'volume_1',
-       'low_2', 'average_2', 'high_2', 'ema_fast_2', 'ema_slow_2', 'ema_spread_2', 'volume_2',
-       'a_low', 'a_average', 'a_high', 'a_ema_fast', 'a_ema_slow', 'a_ema_spread', 'a_volume',
-       'average_3', 'ema_fast_3', 'ema_slow_3', 'ema_spread_3',
-       'average_5', 'ema_fast_5', 'ema_slow_5', 'ema_spread_5',
-       'average_9', 'ema_fast_9', 'ema_slow_9', 'ema_spread_9',
+       'index',
+       #'open', 'low', 'high',
+       'close',
+       'atr', #'range', 'delta',
+       'ema_slow', #'ema_spread',
+       'swing_low', #'swing_low_age', 'swing_low_dt',
+       'swing_high', #'swing_high_age', 'swing_high_dt',
+       #'close_to_swing_low', 'close_to_swing_high', 'high_to_swing_high', 'low_to_swing_low',
+       'average_1', #'high_1', 'close_1', 'ema_fast_1',
+       'ema_slow_1', #'ema_spread_1', 
+       'volume_1', 'impulse',
+       #'low_2', 'average_2', 'high_2', 'ema_fast_2', 'ema_slow_2', 'ema_spread_2', 'volume_2',
+       #'a_low', 
+       'a_average', #'a_high', 'a_ema_fast', 
+       'a_ema_slow', #'a_ema_spread', 
+       'a_volume',
+       #'average_3', 'ema_fast_3', 'ema_slow_3', 'ema_spread_3',
+       #'average_5', 'ema_fast_5', 'ema_slow_5', 'ema_spread_5',
+       #'average_9', 'ema_fast_9', 'ema_slow_9', 'ema_spread_9',
     ]
 
     def append_targets(feature_set: dict, candle: Candle):
         """ append target values to feature set """
+        feature_set['pre_short'] = candle.pre_short
+        feature_set['pre_long']  = candle.pre_long
         feature_set['target_short'] = candle.target_short
         feature_set['target_long']  = candle.target_long
 
-    TARGET_FIELDNAMES = ['target_short', 'target_long']
+    TARGET_FIELDNAMES = ['pre_short', 'target_short', 'pre_long', 'target_long']
 
     def __iter__(self):
         """ iterate through the chart and yield features sets """
@@ -289,12 +298,12 @@ def load_model(model: xgb.XGBClassifier, target_name: str) -> Path:
 def fit_target(target_name: str, X_train, y_train, X_eval, y_eval):
     click.echo(f"fitting model for target '{target_name}'...")
     model = xgb.XGBClassifier(
-        #eval_metric='aucpr',
-        #scale_pos_weight=2.0,
         early_stopping_rounds=25,
         n_estimators = 1500,
         learning_rate = 0.01,
-        max_depth = 4,
+        max_depth = 3,
+        colsample_bytree = 0.8,
+        min_child_samples=100,
         random_state = 42,
     )
     model.fit(X_train, y_train, eval_set=[(X_eval, y_eval)], verbose=True)
@@ -333,13 +342,13 @@ def fit_cmd(training_dir: Path, eval_dir: Path): #pragma: no cover
     df_eval = load_feature_files(eval_files)
 
     # fit short
-    X_train, y_short, _ = split_target(df_training)
-    X_eval, y_eval_short, _ = split_target(df_eval)
+    X_train, y_short, _ = split_target(df_training[df_training['pre_short']])
+    X_eval, y_eval_short, _ = split_target(df_eval[df_eval['pre_short']])
     model_short = fit_target('short', X_train, y_short, X_eval, y_eval_short)
 
     # fit long
-    X_train, _, y_long = split_target(df_training)
-    X_eval, _, y_eval_long = split_target(df_eval)
+    X_train, _, y_long = split_target(df_training[df_training['pre_long']])
+    X_eval, _, y_eval_long = split_target(df_eval[df_eval['pre_long']])
     model_long  = fit_target('long',  X_train, y_long,  X_eval, y_eval_long)
 
     df_features = pd.DataFrame({
@@ -377,10 +386,10 @@ def prec_recall(test_dir: Path):
     model_short, model_long = load_models()
     df = load_feature_files(test_dir.glob('*_features.csv'))
 
-    X, y_short, _ = split_target(df)
+    X, y_short, _ = split_target(df[df['pre_short']])
     proba_short = model_short.predict_proba(X)[:,1]
 
-    X, _, y_long = split_target(df)
+    X, _, y_long = split_target(df[df['pre_long']])
     proba_long = model_long.predict_proba(X)[:,1]
 
     # Precision und Recall für alle möglichen Schwellenwerte berechnen
@@ -454,63 +463,70 @@ def predict_cmd(test_dir: Path): # pragma: no cover
     click.echo(f"Precision recall based on models in '{config.MODEL_PATH}' for files in '{test_dir}'")
 
     df = load_feature_files(test_dir.glob('*_features.csv'))
-    X, y_short, y_long = split_target(df)
+    X_short, y_short, _ = split_target(df[df['pre_short']])
+    X_long,  _,  y_long = split_target(df[df['pre_long']])
 
     model_short, model_long = load_models()
-    proba_short = model_short.predict_proba(X)[:,1]
-    proba_long  = model_long.predict_proba(X)[:,1]
-    proba_flat  = 1 - (proba_long + proba_short)
+    proba_short = model_short.predict_proba(X_short)[:,1]
+    proba_long  = model_long.predict_proba(X_long)[:,1]
+    #proba_flat  = 1 - (proba_long + proba_short)
 
-    df_proba = pd.DataFrame({'short': proba_short, 'neutral': proba_flat, 'long': proba_long})
-    click.secho("distribution of probabilities:", bold=True)
-    click.echo(df_proba.describe(percentiles=[0.5, 0.75, 0.90, 0.95, 0.99]))
-
+    df_proba_short = pd.DataFrame({'short': proba_short})
+    df_proba_long  = pd.DataFrame({'long':  proba_long})
+    click.secho("distribution of short probabilities:", bold=True)
+    click.echo(df_proba_short.describe(percentiles=[0.5, 0.75, 0.90, 0.95, 0.99]))
+    click.secho("distribution of long probabilities:", bold=True)
+    click.echo(df_proba_long.describe(percentiles=[0.5, 0.75, 0.90, 0.95, 0.99]))
+    
     # using probability as threshold
-    raw_short = proba_short >= config.P_THRESHOLD_SHORT
-    raw_long = proba_long >= config.P_THRESHOLD_LONG
+    final_short = (proba_short >= config.P_THRESHOLD_SHORT).astype(int)
+    final_long  = (proba_long >= config.P_THRESHOLD_LONG).astype(int)
 
-    both_active = raw_short & raw_long
-    final_short = np.where(both_active, False, raw_short).astype(int)
-    final_long = np.where(both_active, False, raw_long).astype(int)
-    final_neutral = np.where((final_short == 0) & (final_long == 0), 1, 0)
+    print_trading_cm(y_short, final_short, threshold=config.P_THRESHOLD_SHORT, label_name="short")
+    print_trading_cm(y_long,  final_long,  threshold=config.P_THRESHOLD_LONG,  label_name="long")
 
-    y_pred_final = np.zeros(len(X), dtype=int)
-    y_pred_final[final_short == 1] = 0
-    y_pred_final[final_neutral == 1] = 1
-    y_pred_final[final_long == 1] = 2
 
-    target = np.ones(len(X))
-    target[y_short == 1] = 0
-    target[y_long == 1] = 2
-    # Die echte 3x3 Konfusionsmatrix berechnen
-    cm = confusion_matrix(target, y_pred_final, labels=[0, 1, 2])
+def print_trading_cm(y_true: np.ndarray, y_probs: np.ndarray, threshold: float, label_name: str):
+    y_pred = (y_probs >= threshold).astype(int)
+    
+    # Matrix-Werte extrahieren: TN, FP, FN, TP
+    tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
+    
+    total_samples = tn + fp + fn + tp
+    total_actual_pos = tp + fn
+    total_actual_neg = tn + fp
+    total_pred_pos = tp + fp
+    total_pred_neg = tn + fn
+    
+    # Kennzahlen berechnen (mit Schutz vor Division durch 0)
+    base_rate = (total_actual_pos / total_samples) * 100 if total_samples > 0 else 0.0
+    precision = (tp / total_pred_pos) * 100 if total_pred_pos > 0 else 0.0
+    recall = (tp / total_actual_pos) * 100 if total_actual_pos > 0 else 0.0
+    filter_rate = (tn / total_actual_neg) * 100 if total_actual_neg > 0 else 0.0
+    lift_abs = precision - base_rate
+    lift_rel = ((precision / base_rate) - 1) * 100 if base_rate > 0 else 0.0
 
-    # 1. Definiere lesbare Labels für die Achsen
-    labels = ['short', 'neutral', 'long']
+    # Matrix mit Summen-Spalte/Zeile aufbauen
+    cm_df = pd.DataFrame(
+        [
+            [tn, fp, total_actual_neg],
+            [fn, tp, total_actual_pos],
+            [total_pred_neg, total_pred_pos, total_samples]
+        ],
+        index=["neutral", f"{label_name}", "total"],
+        columns=["neutral", f"{label_name}", "total"]
+    )
+    cm_df.index.name = "reality"
 
-    # 2. Erstelle das DataFrame aus deiner berechneten Matrix 'cm'
-    df_cm = pd.DataFrame(cm, index=labels, columns=labels)
-    df_cm.index.name = "reality"
-    df_cm['total'] = df_cm.sum(axis=1)
-    df_cm.loc['total'] = df_cm.sum(axis=0)
-
-    precision_row = []
-    for label in labels:
-        hit = df_cm.loc[label, label]
-        total = df_cm.loc['total',  label]
-        precision = (hit / total) * 100 if total > 0 else 0.0
-        precision_row.append(f"{precision:.2f}")
-
-    total_hit = df_cm.iloc[0, 0] + df_cm.iloc[1, 1] + df_cm.iloc[2, 2]
-    total_samples = df_cm.loc['total', 'total']
-    total_precision = (total_hit / total_samples) * 100 if total_samples > 0 else 0.0
-    precision_row.append(f"{total_precision:.2f}")
-    df_cm.loc["precision [%]"] = precision_row
-
-    click.echo()
-    click.secho(f'prediction short/long for probability {config.P_THRESHOLD_SHORT:.2f}/{config.P_THRESHOLD_LONG:.2f}', bold=True)
-    click.echo(df_cm.to_string())
-    click.echo()
+    print(f"{label_name} probability threshold: {threshold:.2f}")
+    print(cm_df)
+    print()
+    print(f"base rate:   {base_rate:6.2f}%  ({total_actual_pos}/{total_samples})")
+    print(f"precision:   {precision:6.2f}%  ({tp}/{total_pred_pos})")
+    print(f"edge/lift:   {lift_abs:+6.2f}PP ({lift_rel:+.1f}%)")
+    print(f"recall:      {recall:6.2f}%  ({tp}/{total_actual_pos})")
+    print(f"filter rate: {filter_rate:6.2f}%  ({tn}/{total_actual_neg})")
+    print()
 
 
 @click.command()
