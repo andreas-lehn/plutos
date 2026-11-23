@@ -25,5 +25,5 @@ TEST_DIR       = HEPHAISTOS_DIR/'test'
 MODEL_PATH = Path(models.__file__).resolve().parent
 
 PROBABILITY_THRESHOLD = 0.30 # threshold probability for trades
-P_THRESHOLD_SHORT = 0.55
-P_THRESHOLD_LONG  = 0.55
+P_THRESHOLD_SHORT = 0.40
+P_THRESHOLD_LONG  = 0.45

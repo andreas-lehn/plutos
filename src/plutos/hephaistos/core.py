@@ -201,12 +201,10 @@ class FeatureGenerator:
 
     def append_targets(feature_set: dict, candle: Candle):
         """ append target values to feature set """
-        feature_set['pre_short']    = candle.pre_short
         feature_set['target_short'] = candle.target_short
-        feature_set['pre_long']     = candle.pre_long
         feature_set['target_long']  = candle.target_long
 
-    TARGET_FIELDNAMES = ['pre_short', 'target_short', 'pre_long', 'target_long']
+    TARGET_FIELDNAMES = ['target_short', 'target_long']
 
     def __iter__(self):
         """ iterate through the chart and yield features sets """
@@ -268,7 +266,6 @@ def load_feature_files(files) -> pd.DataFrame: # pragma: no cover
 
 def split_target(df: pd.DataFrame): # pragma: no cover
     """ split target columns from feature values """
-    print(df.head())
     x = df[FeatureGenerator.FEATURE_FIELDNAMES]
     y_short = (df['target_short']).astype(int)
     y_long  = (df['target_long']).astype(int)
@@ -336,13 +333,13 @@ def fit_cmd(training_dir: Path, eval_dir: Path): #pragma: no cover
     df_eval = load_feature_files(eval_files)
 
     # fit short
-    X_train, y_short, _ = split_target(df_training[df_training['pre_short']])
-    X_eval, y_eval_short, _ = split_target(df_eval[df_eval['pre_short']])
+    X_train, y_short, _ = split_target(df_training)
+    X_eval, y_eval_short, _ = split_target(df_eval)
     model_short = fit_target('short', X_train, y_short, X_eval, y_eval_short)
 
     # fit long
-    X_train, _, y_long = split_target(df_training[df_training['pre_long']])
-    X_eval, _, y_eval_long = split_target(df_eval[df_eval['pre_long']])
+    X_train, _, y_long = split_target(df_training)
+    X_eval, _, y_eval_long = split_target(df_eval)
     model_long  = fit_target('long',  X_train, y_long,  X_eval, y_eval_long)
 
     df_features = pd.DataFrame({
@@ -380,10 +377,10 @@ def prec_recall(test_dir: Path):
     model_short, model_long = load_models()
     df = load_feature_files(test_dir.glob('*_features.csv'))
 
-    X, y_short, _ = split_target(df[df['pre_short']])
+    X, y_short, _ = split_target(df)
     proba_short = model_short.predict_proba(X)[:,1]
 
-    X, _, y_long = split_target(df[df['pre_long']])
+    X, _, y_long = split_target(df)
     proba_long = model_long.predict_proba(X)[:,1]
 
     # Precision und Recall für alle möglichen Schwellenwerte berechnen

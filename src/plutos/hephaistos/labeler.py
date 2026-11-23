@@ -58,9 +58,7 @@ def label_candle(chart: Chart, index):
     candle = chart[index]
     close = candle.close
     min_low, max_low, min_high, max_high = low_high_diff(chart, index + 1, config.WINDOW_SIZE)     
-    candle.pre_short = is_short_precondition(candle.swing_high, close)
     candle.target_short = is_short_signal(candle.swing_high, close, min_high, max_high)
-    candle.pre_long = is_long_precondition(candle.swing_low, close)
     candle.target_long = is_long_signal(candle.swing_low, close, min_low, max_low)
 
 def label(chart: Chart):
@@ -88,30 +86,13 @@ def label_cmd(file: Path): # pragma: no cover
     chart = generate_chart(file, config.CANDLE_SIZE)
     label(chart)
 
-    pre_short, target_short, pre_target_short = 0, 0, 0
-    pre_long,  target_long,  pre_target_long  = 0, 0, 0
-    for candle in chart:
-        if candle.pre_short: pre_short += 1
-        if candle.target_short: target_short += 1
-        if candle.pre_short and candle.target_short: pre_target_short += 1
-        if candle.pre_long: pre_long += 1
-        if candle.target_long: target_long += 1
-        if candle.pre_long and candle.target_long: pre_target_long += 1
-
-    click.secho('              short   long', bold=True)
-    click.echo(f'precondition  {pre_short:5d}  {pre_long:5d}')
-    click.echo(f'target        {target_short:5d}  {target_long:5d}')
-    click.echo(f'pre & target  {pre_target_short:5d}  {pre_target_long:5d}')
-    click.echo(f'ratio pre     {100*pre_target_short/pre_short:5.2f}  {100*pre_target_long/pre_long:5.2f}')
-    click.echo(f'ratio target  {100*pre_target_short/target_short:5.2f}  {100*pre_target_long/target_long:5.2f}')
-
     file_parts = marketdata.parse_path(file)
     file_parts['parent'] = '.'
     file_parts['suffix'] = '.csv'
     file_parts['content'] = 'labeled-chart'
     chart_file = marketdata.assemble_path(file_parts)
 
-    fieldnames = Candle.FIELDNAMES + ['pre_short', 'target_short', 'pre_long', 'target_long']
+    fieldnames = Candle.FIELDNAMES + ['target_short', 'target_long']
     with open(chart_file, 'w', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
