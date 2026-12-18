@@ -83,20 +83,19 @@ def trade_results(candles: list):
             stop_loss = PositionManager.initial_stop_loss(side, candle, view)
             if not 0 < (candle.close - stop_loss) * side < config.RISK:
                 continue
-            result = play_trade(candles, copies, n, side, stop_loss,
-                                round(config.TRAIL_MIN_DISTANCE_ATR * candle.atr))
+            result = play_trade(candles, copies, n, side, stop_loss, candle.atr)
             if side > 0:
                 candle.result_long = result
             else:
                 candle.result_short = result
 
 
-def play_trade(candles: list, copies: list, n: int, contracts: int, stop_loss: int, min_distance: int) -> int:
+def play_trade(candles: list, copies: list, n: int, contracts: int, stop_loss: int, atr: float) -> int:
     """ play a trade entered at candle n with the position manager, returns the gross result in ticks """
     from .core import PositionManager
 
     pm = PositionManager()
-    pm.contracts, pm.stop_loss, pm.min_distance = contracts, stop_loss, min_distance
+    pm.enter(contracts, stop_loss, atr)
     entry = candles[n + 1].open
     for i in range(n + 1, len(candles) - 1):
         active_stop = pm.stop_loss

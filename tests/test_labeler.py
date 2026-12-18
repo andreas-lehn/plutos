@@ -34,6 +34,7 @@ def fixed_config(monkeypatch):
     monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_DELAY', 3)
     monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0.5)
     monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 0)
+    monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0)
     monkeypatch.setattr(config, 'TRADING_LOCKS', [LOCK])
 
 
