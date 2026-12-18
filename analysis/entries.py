@@ -59,13 +59,11 @@ def main(dbn: str, out: str):
             continue
         view = ChartView(candles, n)
         for side in (1, -1):
+            stop = PositionManager.entry_stop_loss(side, c, view)
+            if stop is None:
+                continue
             age = c.swing_low_age if side > 0 else c.swing_high_age
-            if age > config.MAX_SWING_AGE:
-                continue
-            stop = PositionManager.initial_stop_loss(side, c, view)
             risk = (c.close - stop) * side
-            if not 0 < risk < config.RISK:
-                continue
             r = play(candles, n, side, stop, c.atr)
             if r is None:
                 continue
