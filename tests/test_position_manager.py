@@ -42,8 +42,9 @@ def fixed_config(monkeypatch):
     """ make tests independent of the current tuning in config.py """
     monkeypatch.setattr(config, 'P_THRESHOLD_LONG', 0.4)
     monkeypatch.setattr(config, 'P_THRESHOLD_SHORT', 0.4)
-    monkeypatch.setattr(config, 'RISK', 48)
+    monkeypatch.setattr(config, 'MAX_RISK_ATR', 2.0)
     monkeypatch.setattr(config, 'MAX_SWING_AGE', 5)
+    monkeypatch.setattr(config, 'MIN_SWING_DISTANCE_ATR', 0)
     monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_DELAY', 3)
     monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0.5)
     monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 0)
@@ -110,6 +111,38 @@ def test_stop_ignores_candles_before_swing(pm):
     c = candle(p_short=0.5, high=110, close=105, swing_high=115, swing_high_age=1)
     pm.on_candle(c, [before_swing, c])
     assert (c.contracts, c.stop_loss) == (-1, 115)
+
+
+@pytest.mark.parametrize('close, contracts', [(104, 0), (105, 1), (106, 1)])
+def test_long_entry_only_if_close_is_away_from_swing_low(pm, monkeypatch, close, contracts):
+    monkeypatch.setattr(config, 'MIN_SWING_DISTANCE_ATR', 0.5)
+    c = feed(pm, candle(p_long=0.5, close=close, low=close - 2, swing_low=95, atr=20))  # min distance 10
+    assert c.contracts == contracts
+
+
+@pytest.mark.parametrize('close, contracts', [(106, 0), (105, -1), (104, -1)])
+def test_short_entry_only_if_close_is_away_from_swing_high(pm, monkeypatch, close, contracts):
+    monkeypatch.setattr(config, 'MIN_SWING_DISTANCE_ATR', 0.5)
+    c = feed(pm, candle(p_short=0.5, close=close, high=close + 2, swing_high=115, atr=20))  # min distance 10
+    assert c.contracts == contracts
+
+
+def test_entry_stop_loss_none_if_entry_not_possible():
+    c = candle(swing_low_age=6)
+    assert PositionManager.entry_stop_loss(1, c, [c]) is None
+    assert PositionManager.entry_stop_loss(-1, c, [c]) == 115
+
+
+@pytest.mark.parametrize('close, contracts', [(115, 1), (116, 0)])
+def test_long_entry_only_if_risk_is_at_most_max_risk_atr(pm, close, contracts):
+    c = feed(pm, candle(p_long=0.5, low=close - 2, high=close + 2, close=close, swing_low=95, atr=10))  # max risk 20
+    assert c.contracts == contracts
+
+
+@pytest.mark.parametrize('close, contracts', [(95, -1), (94, 0)])
+def test_short_entry_only_if_risk_is_at_most_max_risk_atr(pm, close, contracts):
+    c = feed(pm, candle(p_short=0.5, low=close - 2, high=close + 2, close=close, swing_high=115, atr=10))  # max risk 20
+    assert c.contracts == contracts
 
 
 def test_no_entry_if_wick_makes_risk_too_big(pm):

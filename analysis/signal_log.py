@@ -20,19 +20,21 @@ def on_candle(self, candle, chart):
     if not (sl or ss):
         return
     side = 'conflict' if sl and ss else ('long' if sl else 'short')
-    age = risk = None
+    age = risk = distance = None
     if side != 'conflict':
         c = 1 if side == 'long' else -1
         age = candle.swing_low_age if c > 0 else candle.swing_high_age
         stop = PositionManager.initial_stop_loss(c, candle, chart)
         risk = (candle.close - stop) * c
+        distance = (candle.close - (candle.swing_low if c > 0 else candle.swing_high)) * c
     if candle.entry:                       reason = 'entry'
     elif not was_flat and not candle.exit: reason = 'in_position'
     elif candle.exit:                      reason = 'exit_candle'
     elif candle.locked:                    reason = 'locked'
     elif side == 'conflict':               reason = 'conflict'
     elif age > config.MAX_SWING_AGE:       reason = 'swing_age'
-    elif risk >= config.RISK:              reason = 'risk_too_big'
+    elif distance < config.MIN_SWING_DISTANCE_ATR * candle.atr: reason = 'swing_too_close'
+    elif risk > config.MAX_RISK_ATR * candle.atr: reason = 'risk_too_big'
     elif risk <= 0:                        reason = 'risk_zero'
     else:                                  reason = '???'
     log.append(dict(index=candle.index, side=side, p_long=round(candle.p_long, 3), p_short=round(candle.p_short, 3),

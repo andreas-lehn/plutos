@@ -97,10 +97,7 @@ class PositionManager:
         self.swing_buffer = round(config.SWING_STOP_BUFFER_ATR * atr)
 
     def try_entry(self, candle: Candle, chart: Chart):
-        """ enter a position if the model gives a signal and the swing is near and young enough
-
-        A young swing means the trend has just started: we want to join it early.
-        The stop loss is the most extreme price since the last swing (see initial_stop_loss).
+        """ enter a position if the model gives a signal and an entry is possible (see entry_stop_loss)
 
         No entry at all if the model signals long and short at the same time,
         regardless of whether an entry would be possible on either side.
@@ -110,14 +107,33 @@ class PositionManager:
         if signal_long and signal_short:
             return
 
-        if signal_long and candle.swing_low_age <= config.MAX_SWING_AGE:
-            stop_loss = PositionManager.initial_stop_loss(1, candle, chart)
-            if 0 < candle.close - stop_loss < config.RISK:
-                self.enter(1, stop_loss, candle.atr)
-        elif signal_short and candle.swing_high_age <= config.MAX_SWING_AGE:
-            stop_loss = PositionManager.initial_stop_loss(-1, candle, chart)
-            if 0 < stop_loss - candle.close < config.RISK:
-                self.enter(-1, stop_loss, candle.atr)
+        side = 1 if signal_long else -1 if signal_short else 0
+        if side:
+            stop_loss = PositionManager.entry_stop_loss(side, candle, chart)
+            if stop_loss is not None:
+                self.enter(side, stop_loss, candle.atr)
+
+    @staticmethod
+    def entry_stop_loss(contracts: int, candle: Candle, chart: Chart) -> int | None:
+        """ the initial stop loss if an entry long (contracts > 0) or short is possible, else None
+
+        Ignores the model signal and trading locks. An entry is possible if
+          - the swing is young (MAX_SWING_AGE): the trend has just started, we want to join it early,
+          - the close is already MIN_SWING_DISTANCE_ATR times the ATR away from the swing:
+            we join a trend continuation, not a trend start,
+          - the risk to the initial stop loss (see initial_stop_loss) is positive and at most
+            MAX_RISK_ATR times the ATR: beyond, the trend has mostly run.
+        """
+        if contracts > 0:
+            age, distance = candle.swing_low_age, candle.close - candle.swing_low
+        else:
+            age, distance = candle.swing_high_age, candle.swing_high - candle.close
+        if age > config.MAX_SWING_AGE or distance < config.MIN_SWING_DISTANCE_ATR * candle.atr:
+            return None
+        stop_loss = PositionManager.initial_stop_loss(contracts, candle, chart)
+        if not 0 < (candle.close - stop_loss) * contracts <= config.MAX_RISK_ATR * candle.atr:
+            return None
+        return stop_loss
 
     @staticmethod
     def initial_stop_loss(contracts: int, candle: Candle, chart: Chart) -> int:

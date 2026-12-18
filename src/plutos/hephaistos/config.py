@@ -9,11 +9,11 @@ from . import models
 START_OFFSET = 10 * 60 # don't begin trading bevor this offset in seconds since start of the session
 CANDLE_SIZE  = 12 # size of a candle
 TREND_LENGTH = 5 # length of trend (in candles) to be labeled
-RISK         = 48 # maximum risk to be taken (in ticks)
 PROFIT       = 12 # profit to be achieved (in ticks)
 WINDOW_SIZE  = 5 # size of window in candles. Used by tripple barrier labeler and trade labeler
-MIN_SWING_DISTANCE = 0.4 * RISK # min distance to swing low/high
 MAX_SWING_AGE = 5 # max age of swing low/high
+MIN_SWING_DISTANCE_ATR = 0.5 # close must already be this far (in ATR) away from the swing: trend continuation, not trend start
+MAX_RISK_ATR = 2.0 # max distance (in ATR) of close to the initial stop loss: beyond, the trend has mostly run
 LOOK_BACK    = 2
 LOOK_AHEAD   = 2 # amount of candles to look ahead
 TREND_FACTOR = 0.00004 #
