@@ -23,11 +23,14 @@ STOP_LOSS_ADAPTION_FACTOR = 0.5 # stop loss adaption factor
 STOP_LOSS_ADAPTION_DELAY  = 3   # delay befor stop loss is adapted
 TRAIL_MIN_DISTANCE_ATR    = 1.5 # trailed stop loss keeps this distance (in ATR at entry) to high (short) / low (long)
 
-# no trading around the start of the Nasdaq session: too volatile and unpredictable
-# all values in seconds since start of the CME session (17:00 Chicago time)
-NASDAQ_OPEN        = (15 * 60 + 30) * 60  # Nasdaq opens 8:30 Chicago time (9:30 New York)
-LOCK_BEFORE_NASDAQ = 10 * 60              # trading lock starts this time before Nasdaq open
-LOCK_AFTER_NASDAQ  = 90 * 60              # trading lock ends this time after Nasdaq open (10:00 Chicago time)
+# no new trades in volatile or illiquid phases (analysis of 12s candle ranges, 44 days, Dec 2026)
+# (first, last + 1) candle index; computed from (hours * 60 + minutes) * 60 seconds since session start (17:00 Chicago)
+TRADING_LOCKS = [
+    (                    0,            15  * 60 // CANDLE_SIZE),  # 17:00 - 17:15  session open: 2.4x range at 17:00, calm from 17:07
+    ((15 * 60 + 20) * 60 // CANDLE_SIZE, (17 * 60) * 60 // CANDLE_SIZE),  # 08:20 - 10:00  Nasdaq open 8:30 (9:30 New York)
+    ((21 * 60 + 45) * 60 // CANDLE_SIZE, (23 * 60) * 60 // CANDLE_SIZE),  # 14:45 - 16:00  New York close 15:00 (closing auction
+                                                                          #                from 14:50), afterwards thin market
+]
 
 
 DATABENTO_DIR  = Path(os.environ.get('DATABENTO_DIR', '.'))

@@ -68,8 +68,8 @@ def show(chart_file: io.TextIOWrapper, start:int, num_candles: int):
         # entry: decided at candle n, filled at the open of candle n+1
         entered = df_sticks['entry'].shift(1, fill_value=False).astype(bool)
         entry_side = df_sticks['contracts'].shift(1)
-        # exit: stop out at the active stop; trading lock at the close (filled at the next open)
-        exit_price = active_stop.where(~df_sticks['locked'], df_sticks['Close']) if 'locked' in df_sticks.columns else active_stop
+        # exit: stop out at the active stop
+        exit_price = active_stop
         exited = df_sticks['exit'].astype(bool)
         exit_side = df_sticks['contracts'].shift(1)   # position held before the exit
 

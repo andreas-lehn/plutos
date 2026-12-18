@@ -17,13 +17,12 @@ def estimate_trades(chart: pd.DataFrame) -> pd.DataFrame:
     """ estimate the trades recorded in the candles of a chart
 
     The chart needs the columns written by the position manager:
-    'contracts', 'stop_loss', 'entry', 'exit', 'locked' and the candle columns 'index', 'open'.
+    'contracts', 'stop_loss', 'entry', 'exit' and the candle columns 'index', 'open'.
 
     Assumptions:
      * entry at candle n: the order is executed at the open of candle n+1
      * stopped out at candle n: the position is closed at the stop loss valid during candle n
        (the stop loss of candle n-1)
-     * closed because of the trading lock at candle n: closed at the open of candle n+1
      * a position still open at the end of the chart is not counted
 
     Returns one row per trade with the columns of a trade pair:
@@ -35,12 +34,7 @@ def estimate_trades(chart: pd.DataFrame) -> pd.DataFrame:
     rows = chart.to_dict('records')
     for n, candle in enumerate(rows):
         if candle['exit'] and open_trade:
-            if candle['locked']:
-                if n + 1 >= len(rows):
-                    break
-                close_time, close_price, reason = rows[n + 1]['index'], rows[n + 1]['open'], 'lock'
-            else:
-                close_time, close_price, reason = candle['index'], rows[n - 1]['stop_loss'], 'stop'
+            close_time, close_price, reason = candle['index'], rows[n - 1]['stop_loss'], 'stop'
             trades.append(dict(open_trade, close_time=close_time, close_price=int(close_price), exit_reason=reason))
             open_trade = None
 

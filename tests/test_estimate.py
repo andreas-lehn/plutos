@@ -37,15 +37,15 @@ def test_short_stopped_out():
     assert (t.open_price, t.close_price, t['size']) == (98, 105, -1)
 
 
-def test_closed_by_trading_lock_at_next_open():
+def test_stopped_out_within_trading_lock_at_stop():
     trades = estimate_trades(chart([
         (100,  1,   95, True,  False, False),
-        (101,  1,   95, False, False, False),
-        (102,  0, None, False, True,  True),    # lock starts: close at open of next candle
+        (101,  1,   97, False, False, True),    # lock: position goes on
+        (102,  0, None, False, True,  True),    # stopped out at the stop of the previous candle
         (104,  0, None, False, False, True),
     ]))
     t = trades.iloc[0]
-    assert (t.open_price, t.close_time, t.close_price, t.exit_reason) == (101, 3, 104, 'lock')
+    assert (t.open_price, t.close_time, t.close_price, t.exit_reason) == (101, 2, 97, 'stop')
 
 
 def test_open_position_at_end_is_not_counted():

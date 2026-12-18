@@ -30,14 +30,13 @@ class PositionManager:
      * `contracts`  number of contracts at the end of the candle: > 0 (long), < 0 (short), 0 (flat)
      * `stop_loss`  absolute stop loss price in ticks, None if flat
      * `entry`      True if a position is entered at the end of this candle
-     * `exit`       True if the position was left: stopped out within this candle
-                    or closed at the end of this candle because trading is locked
-     * `locked`     True if trading is locked (around Nasdaq open)
+     * `exit`       True if the position was stopped out within this candle
+     * `locked`     True if trading is locked (see config.TRADING_LOCKS): no new position is entered
 
     The position is imagined: it is not known what the broker really executes.
     An entry is assumed to be executed at the beginning of the next candle.
     A stop out is assumed if the low (long) or high (short) of a candle crosses the stop loss.
-    While trading is locked, no position is entered and an open position is closed.
+    While trading is locked, no new position is entered. An open position goes on as usual.
     """
 
     FIELDNAMES = ['contracts', 'stop_loss', 'entry', 'exit', 'locked']
@@ -59,7 +58,7 @@ class PositionManager:
 
         if not self.is_flat:
             self.candles_in_position += 1
-            if self.is_stopped_out(candle) or candle.locked:
+            if self.is_stopped_out(candle):
                 self.leave()
                 candle.exit = True
             else:
@@ -74,13 +73,8 @@ class PositionManager:
 
     @staticmethod
     def is_trading_locked(candle: Candle) -> bool:
-        """ True if the candle lies within the trading lock around Nasdaq open
-
-        The start of a candle in seconds since start of the session is index * size.
-        """
-        lock_start = (config.NASDAQ_OPEN - config.LOCK_BEFORE_NASDAQ) // candle.size
-        lock_end   = (config.NASDAQ_OPEN + config.LOCK_AFTER_NASDAQ)  // candle.size
-        return lock_start <= candle.index < lock_end
+        """ True if the candle lies within one of the trading locks (config.TRADING_LOCKS, candle indices) """
+        return any(first <= candle.index < end for first, end in config.TRADING_LOCKS)
 
     def is_stopped_out(self, candle: Candle) -> bool:
         """ True if the price crossed the stop loss within the candle """

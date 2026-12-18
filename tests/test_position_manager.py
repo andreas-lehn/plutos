@@ -11,15 +11,11 @@ from plutos.hephaistos.core import PositionManager
 
 
 SIZE = 12  # candle size in seconds
-
-
-def at(hour: int, minute: int, second: int = 0) -> int:
-    """ index of the 12s candle starting at the given Chicago time (session starts 17:00) """
-    return (((hour - 17) % 24) * 3600 + minute * 60 + second) // SIZE
+CONFIG_TRADING_LOCKS = config.TRADING_LOCKS   # before the fixture replaces it
 
 
 def candle(low=100, high=110, close=105, swing_low=95, swing_high=115, p_long=0.0, p_short=0.0,
-           index=at(12, 0), swing_low_age=2, swing_high_age=2, atr=10):
+           index=5700, swing_low_age=2, swing_high_age=2, atr=10):
     """ a minimal candle with only the attributes the position manager reads """
     return SimpleNamespace(
         low=low, high=high, close=close,
@@ -51,9 +47,7 @@ def fixed_config(monkeypatch):
     monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_DELAY', 3)
     monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0.5)
     monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 0)
-    monkeypatch.setattr(config, 'NASDAQ_OPEN', (15 * 60 + 30) * 60)
-    monkeypatch.setattr(config, 'LOCK_BEFORE_NASDAQ', 10 * 60)
-    monkeypatch.setattr(config, 'LOCK_AFTER_NASDAQ', 30 * 60)
+    monkeypatch.setattr(config, 'TRADING_LOCKS', [(4600, 4800)])   # 08:20 - 09:00
 
 
 def test_stays_flat_without_signal(pm):
@@ -225,37 +219,54 @@ def test_trailed_short_stop_keeps_min_distance_to_high(pm, monkeypatch):
     assert c.stop_loss == 110                        # 110 >= 90 + 20
 
 
-def test_index_helper():
-    assert at(17, 0) == 0
-    assert at(8, 20) == 4600
-    assert at(9, 0) == 4800
-
-
 @pytest.mark.parametrize('index, locked', [
-    (at(8, 19, 48), False),     # last candle before the lock
-    (at(8, 20),     True),      # lock starts 10 min before Nasdaq open
-    (at(8, 30),     True),      # Nasdaq open
-    (at(8, 59, 48), True),      # last candle of the lock
-    (at(9, 0),      False),     # lock ends 30 min after Nasdaq open
+    (4599, False),     # last candle before the lock
+    (4600, True),      # first candle of the lock
+    (4650, True),      # Nasdaq open
+    (4799, True),      # last candle of the lock
+    (4800, False),     # first candle after the lock
 ])
 def test_trading_lock_window(index, locked):
     assert PositionManager.is_trading_locked(candle(index=index)) == locked
 
 
+def test_trading_locks_of_config_for_12s_candles():
+    assert config.CANDLE_SIZE == 12
+    assert CONFIG_TRADING_LOCKS == [(0, 75), (4600, 5100), (6525, 6900)]   # 17:00-17:15, 08:20-10:00, 14:45-16:00
+
+
+def test_several_trading_locks(monkeypatch):
+    monkeypatch.setattr(config, 'TRADING_LOCKS', [(0, 75), (6525, 6900)])
+    locked = lambda index: PositionManager.is_trading_locked(candle(index=index))
+    assert locked(0) and locked(74) and not locked(75)
+    assert not locked(6524) and locked(6525) and locked(6899)
+
+
 def test_no_entry_while_locked(pm):
-    c = candle(p_long=0.5, index=at(8, 35))
+    c = candle(p_long=0.5, index=4675)
     pm.on_candle(c, [c])
     assert (c.contracts, c.entry, c.locked) == (0, False, True)
 
 
-def test_open_position_is_closed_when_lock_starts(pm):
-    feed(pm, candle(p_long=0.5, index=at(8, 19, 48)))   # enter before lock
-    c = candle(p_long=0.5, index=at(8, 20))                        # lock starts
-    pm.on_candle(c, [c])
-    assert (c.contracts, c.stop_loss, c.exit, c.entry) == (0, None, True, False)
+def test_open_position_goes_on_when_lock_starts(pm):
+    feed(pm, candle(p_long=0.5, index=4599))   # enter before lock, stop at 95
+    c = feed(pm, candle(p_long=0.5, index=4600))   # lock starts
+    assert (c.contracts, c.stop_loss, c.exit, c.entry, c.locked) == (1, 95, False, False, True)
+
+
+def test_stop_out_within_lock(pm):
+    feed(pm, candle(p_long=0.5, index=4599))   # enter before lock, stop at 95
+    c = feed(pm, candle(low=90, index=4625))       # stopped out within the lock
+    assert (c.contracts, c.exit) == (0, True)
+
+
+def test_stop_is_trailed_within_lock(pm):
+    feed(pm, candle(p_long=0.5, index=4599))   # enter before lock, stop at 95
+    c = feed(pm, candle(low=105, close=110, swing_low=101, index=4600))
+    assert c.stop_loss == 101
 
 
 def test_entry_possible_after_lock(pm):
-    c = candle(p_long=0.5, index=at(9, 0))
+    c = candle(p_long=0.5, index=4800)
     pm.on_candle(c, [c])
     assert (c.contracts, c.entry, c.locked) == (1, True, False)
