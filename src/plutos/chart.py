@@ -34,15 +34,21 @@ class Candle:
         self._ema_fast: float = None # fast moving average in ticks
         self._ema_slow: float = None # slow moving average in ticks
 
-        self._swing_low: int = None             # swing low in ticks
-        self._swing_low_index: int = None       # index of swing low candle
-        self._last_swing_low: int = None        # last swing low in ticks
-        self._last_swing_low_index: int = None  # index of last swing low candle
+        self._pivot_low: int = None             # pivot low in ticks
+        self._pivot_low_index: int = None       # index of pivot low candle
+        self._last_pivot_low: int = None        # last pivot low in ticks
+        self._last_pivot_low_index: int = None  # index of last pivot low candle
 
+        self._pivot_high: int = None             # pivot high in ticks
+        self._pivot_high_index: int = None       # index of pivot high candle
+        self._last_pivot_high: int = None        # last pivot high in ticks
+        self._last_pivot_high_index: int = None  # index of last pivot low in candles
+
+        # swings are like pivots, but based on low/high instead of average of the candles
+        self._swing_low: int = None              # swing low in ticks
+        self._swing_low_index: int = None        # index of swing low candle
         self._swing_high: int = None             # swing high in ticks
-        self._swing_high_index: int = None       # index of swing high candle 
-        self._last_swing_high: int = None        # last swing high in ticks
-        self._last_swing_high_index: int = None  # index of last swing low in candles
+        self._swing_high_index: int = None       # index of swing high candle
 
     @property
     def timestamp(self) -> int:
@@ -61,6 +67,43 @@ class Candle:
         return self._ema_slow if self._ema_slow else self.average
     
     @property
+    def pivot_low(self) -> int:
+        return self._pivot_low if self._pivot_low else self.low
+
+    @property
+    def pivot_low_age(self) -> int:
+        return self._index - self._pivot_low_index if self._pivot_low_index else 0
+
+    @property
+    def pivot_low_dt(self) -> float:
+        if not self._last_pivot_low: return 0.0
+        dt = self._pivot_low_index - self._last_pivot_low_index
+        return (self._pivot_low - self._last_pivot_low) / dt if dt != 0 else 0.0
+
+    def set_pivot_low(self, low: int, age: int):
+        """ set a new pivot low """
+        self._last_pivot_low, self._last_pivot_low_index = self._pivot_low, self._pivot_low_index
+        self._pivot_low, self._pivot_low_index = low, self._index - age
+
+    @property
+    def pivot_high(self) -> int:
+        return self._pivot_high if self._pivot_high else self.high
+
+    @property
+    def pivot_high_age(self) -> int:
+        return self._index - self._pivot_high_index if self._pivot_high_index else 0
+
+    @property
+    def pivot_high_dt(self) -> float:
+        if not self._last_pivot_high: return 0.0
+        dt = self._pivot_high_index - self._last_pivot_high_index
+        return (self._pivot_high - self._last_pivot_high) / dt if dt != 0 else 0.0
+
+    def set_pivot_high(self, low: int, age: int):
+        self._last_pivot_high, self._last_pivot_high_index = self._pivot_high, self._pivot_high_index
+        self._pivot_high, self._pivot_high_index = low, self._index - age
+
+    @property
     def swing_low(self) -> int:
         return self._swing_low if self._swing_low else self.low
 
@@ -68,15 +111,8 @@ class Candle:
     def swing_low_age(self) -> int:
         return self._index - self._swing_low_index if self._swing_low_index else 0
 
-    @property
-    def swing_low_dt(self) -> float:
-        if not self._last_swing_low: return 0.0
-        dt = self._swing_low_index - self._last_swing_low_index
-        return (self._swing_low - self._last_swing_low) / dt if dt != 0 else 0.0
-
     def set_swing_low(self, low: int, age: int):
         """ set a new swing low """
-        self._last_swing_low, self._last_swing_low_index = self._swing_low, self._swing_low_index
         self._swing_low, self._swing_low_index = low, self._index - age
 
     @property
@@ -87,15 +123,9 @@ class Candle:
     def swing_high_age(self) -> int:
         return self._index - self._swing_high_index if self._swing_high_index else 0
 
-    @property
-    def swing_high_dt(self) -> float:
-        if not self._last_swing_high: return 0.0
-        dt = self._swing_high_index - self._last_swing_high_index
-        return (self._swing_high - self._last_swing_high) / dt if dt != 0 else 0.0
-
-    def set_swing_high(self, low: int, age: int):
-        self._last_swing_high, self._last_swing_high_index = self._swing_high, self._swing_high_index
-        self._swing_high, self._swing_high_index = low, self._index - age
+    def set_swing_high(self, high: int, age: int):
+        """ set a new swing high """
+        self._swing_high, self._swing_high_index = high, self._index - age
 
     @property
     def size(self) -> int:
@@ -158,7 +188,7 @@ class Candle:
             'volumes': [self._volumes[p] for p in range (self.low, self.high + 1)]
         }
 
-    FIELDNAMES = ['index', 'timestamp', 'open', 'low', 'average', 'high', 'close', 'volume', 'ema_slow', 'ema_fast', 'swing_low', 'swing_high']
+    FIELDNAMES = ['index', 'timestamp', 'open', 'low', 'average', 'high', 'close', 'volume', 'ema_slow', 'ema_fast', 'pivot_low', 'pivot_high', 'swing_low', 'swing_high']
 
     def to_filtered_dict(self, keys: Iterable[str]) -> dict:
         return {key: getattr(self, key) for key in keys}
@@ -269,9 +299,9 @@ class Chart():
         self._candles = deque()
         self._volumes = VolumeProfile()
         self._callbacks = []
-        #self._low_filter = SwingFilter(Chart.SWING_DETECTION_TIME)
-        #self._high_filter = SwingFilter(Chart.SWING_DETECTION_TIME)
-        self._avg_swing_filter = SwingFilter(Chart.SWING_DETECTION_TIME)
+        self._avg_pivot_filter = SwingFilter(Chart.SWING_DETECTION_TIME)  # pivots, based on average
+        self._low_filter = SwingFilter(Chart.SWING_DETECTION_TIME)        # swing lows, based on low
+        self._high_filter = SwingFilter(Chart.SWING_DETECTION_TIME)       # swing highs, based on high
 
     def register_callback(self, callback):
         self._callbacks.append(callback)
@@ -352,35 +382,35 @@ class Chart():
         """ add the current candle to the chart, calculate its properties, notifies listener and starts a new candle """
 
         candle = self._current_candle
-        #self._low_filter.append(candle.low)
-        #self._high_filter.append(candle.high)
-        self._avg_swing_filter.append(candle.average)
+        self._avg_pivot_filter.append(candle.average)
+        self._low_filter.append(candle.low)
+        self._high_filter.append(candle.high)
         if len(self._candles) > 0:
             last_candle = self[-1]
             candle._ema_fast = Chart._exp_moving_avg(candle.average, last_candle.ema_fast, Chart.EMA_FAST_FACTOR)
             candle._ema_slow = Chart._exp_moving_avg(candle.average, last_candle.ema_slow, Chart.EMA_SLOW_FACTOR)
 
             # swing low/high based on low/high values
-            #if self._avg_low_filter.is_low:
-            #    candle.set_swing_low(self._low_filter.value, self._low_filter.detection_time)
-            #else:
-            #    candle.set_swing_low(last_candle.swing_low, last_candle.swing_low_age + 1)
-            #            
-            #if self._high_filter.is_high:
-            #   candle.set_swing_high(self._high_filter.value, self._high_filter.detection_time)
-            #else:
-            #    candle.set_swing_high(last_candle.swing_high, last_candle.swing_high_age + 1)
-    
-            # swing low/high based on average
-            if self._avg_swing_filter.is_low:
-                candle.set_swing_low(self._avg_swing_filter.value, self._avg_swing_filter.detection_time)
+            if self._low_filter.is_low:
+                candle.set_swing_low(self._low_filter.value, self._low_filter.detection_time)
             else:
                 candle.set_swing_low(last_candle.swing_low, last_candle.swing_low_age + 1)
-                        
-            if self._avg_swing_filter.is_high:
-                candle.set_swing_high(self._avg_swing_filter.value, self._avg_swing_filter.detection_time)
+
+            if self._high_filter.is_high:
+                candle.set_swing_high(self._high_filter.value, self._high_filter.detection_time)
             else:
                 candle.set_swing_high(last_candle.swing_high, last_candle.swing_high_age + 1)
+
+            # pivot low/high based on average
+            if self._avg_pivot_filter.is_low:
+                candle.set_pivot_low(self._avg_pivot_filter.value, self._avg_pivot_filter.detection_time)
+            else:
+                candle.set_pivot_low(last_candle.pivot_low, last_candle.pivot_low_age + 1)
+                        
+            if self._avg_pivot_filter.is_high:
+                candle.set_pivot_high(self._avg_pivot_filter.value, self._avg_pivot_filter.detection_time)
+            else:
+                candle.set_pivot_high(last_candle.pivot_high, last_candle.pivot_high_age + 1)
             
         self._candles.append(candle)
         if len(self._candles) > self._maxlen:

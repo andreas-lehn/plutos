@@ -76,48 +76,48 @@ def test_candle_range(some_samples):
     with pytest.raises(ValueError):
         candle.append(some_samples[2])
 
-def test_candle_swing_low(some_samples):
+def test_candle_pivot_low(some_samples):
     candle = Candle()
     candle.append(some_samples[0])
 
-    assert candle.swing_low == 99
-    assert candle.swing_low_age == 0
-    assert candle.swing_low_dt == 0.0
+    assert candle.pivot_low == 99
+    assert candle.pivot_low_age == 0
+    assert candle.pivot_low_dt == 0.0
 
     candle._index = 12
-    candle.set_swing_low(98, 2)
-    assert candle.swing_low == 98
-    assert candle.swing_low_age == 2
-    assert candle.swing_low_dt == 0.0
+    candle.set_pivot_low(98, 2)
+    assert candle.pivot_low == 98
+    assert candle.pivot_low_age == 2
+    assert candle.pivot_low_dt == 0.0
 
     candle._index = 24
-    candle.set_swing_low(106, 6)
-    assert candle.swing_low == 106
-    assert candle.swing_low_age == 6
-    assert candle.swing_low_dt == 1.0
+    candle.set_pivot_low(106, 6)
+    assert candle.pivot_low == 106
+    assert candle.pivot_low_age == 6
+    assert candle.pivot_low_dt == 1.0
 
     
-def test_candle_swing_high(some_samples):
+def test_candle_pivot_high(some_samples):
     candle = Candle()
     candle.append(some_samples[0])
 
-    assert candle.swing_high == 102
-    assert candle.swing_high_age == 0
-    assert candle.swing_high_dt == 0.0
+    assert candle.pivot_high == 102
+    assert candle.pivot_high_age == 0
+    assert candle.pivot_high_dt == 0.0
 
     candle._index = 12
-    candle.set_swing_high(106, 2)
-    assert candle.swing_high == 106
-    assert candle.swing_high_age == 2
-    assert candle.swing_high_dt == 0.0
+    candle.set_pivot_high(106, 2)
+    assert candle.pivot_high == 106
+    assert candle.pivot_high_age == 2
+    assert candle.pivot_high_dt == 0.0
 
     candle._index = 24
-    candle.set_swing_high(98, 6)
-    assert candle.swing_high == 98
-    assert candle.swing_high_age == 6
-    assert candle.swing_high_dt == -1.0
+    candle.set_pivot_high(98, 6)
+    assert candle.pivot_high == 98
+    assert candle.pivot_high_age == 6
+    assert candle.pivot_high_dt == -1.0
 
-def test_swing_filter():
+def test_pivot_filter():
     filter = SwingFilter(2)
     assert not filter.is_low
 
@@ -307,3 +307,33 @@ def test_market_model(dbn_path):
     assert len(model.charts[1]) == 60 // 36
     assert len(model.charts[2]) == 60 // 60
     assert len(model.charts[3]) == 60 // 720
+
+
+def test_chart_swings_are_based_on_low_and_high():
+    """ swings use low/high of the candles, pivots use the average """
+    chart = Chart(candle_size=1)
+    #          low  volumes per price (low, low+1, ...)  -> average is near the high
+    samples = [(105, [1, 1, 1, 1, 9]),
+               (103, [1, 1, 1, 1, 9]),
+               (100, [1, 1, 1, 1, 9]),   # lowest low, swing low
+               (102, [1, 1, 1, 1, 9]),
+               (104, [1, 1, 1, 1, 9])]
+    for i, (low, volumes) in enumerate(samples):
+        chart.append(marketdata.make_sample('2026-10-15', i, low, volumes))
+
+    candle = chart[-1]
+    assert candle.swing_low == 100
+    assert candle.swing_low_age == 2
+    assert candle.pivot_low == chart[2].average
+    assert candle.pivot_low != candle.swing_low
+
+
+def test_chart_swing_high():
+    chart = Chart(candle_size=1)
+    for i, low in enumerate([100, 102, 106, 103, 101]):
+        chart.append(marketdata.make_sample('2026-10-15', i, low, [9, 1, 1, 1, 1]))
+
+    candle = chart[-1]
+    assert candle.swing_high == 106 + 4
+    assert candle.swing_high_age == 2
+    assert candle.pivot_high == chart[2].average

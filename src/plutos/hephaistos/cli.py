@@ -3,13 +3,18 @@
 #
 
 import click
+import logging
+
 from . import core
 from . import datasetcategory
 from . import labeler
 
 @click.group()
-def hephaistos():
-    pass
+@click.option("--verbose", "-v", is_flag=True, help="aktivate log level DEBUG")
+def hephaistos(verbose: bool):
+    """ main command group for hephaistos """
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO)
+
 
 hephaistos.add_command(labeler.label_cmd)
 hephaistos.add_command(core.prepare_cmd)

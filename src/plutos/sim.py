@@ -165,10 +165,26 @@ def sim(file, market_data: Path, stop_loss_factor, out_file):
         click.echo('no trade pairs available')
         exit()
 
-    #
-    # calculate statistics
-    #
+    print_statistics(df)
 
+    if out_file:
+        df.to_csv(out_file, index=False)
+
+
+STATISTICS_HEADER = 'trades    wins  losses  win_rate  ticks  total    fee  p_factor  max_win  max_loss'
+
+
+def statistics_row(df: pd.DataFrame, fee: int = 0) -> str:
+    """ trade statistics for trade pairs as one formatted row (see STATISTICS_HEADER)
+
+    df needs the columns 'open_price', 'close_price' (in ticks) and 'size' (number of contracts, negative for short)
+    fee are the costs of a trade (round trip) per contract in ticks.
+    All figures are gross (without fees), the sum of all fees is shown separately in column 'fee'.
+    """
+    if len(df) == 0:
+        return f'{0:6d}'
+
+    df = df.copy()
     df['total_ticks'] = (df['close_price'] - df['open_price']) * df['size']
     df['tick_capture'] = df['total_ticks'] // df['size'].abs()
     df['is_win'] = df['tick_capture'] > 0
@@ -180,6 +196,7 @@ def sim(file, market_data: Path, stop_loss_factor, out_file):
     losses = total_trades - wins
     sum_ticks = df['tick_capture'].sum()
     sum_total = df['total_ticks'].sum()
+    sum_fee = fee * df['size'].abs().sum()
     sum_win = df['total_win'].sum()
     max_win = df['total_win'].max()
     sum_loss = df['total_loss'].sum()
@@ -187,23 +204,25 @@ def sim(file, market_data: Path, stop_loss_factor, out_file):
     rate = wins/total_trades * 100
     profit_factor = sum_win / -sum_loss if sum_loss != 0 else 0
 
-    click.echo()
-    click.secho('    trades    wins  losses  win_rate  ticks  total  p_factor  max_win  max_loss', bold=True)
-    click.secho('    '
+    return (
         f'{total_trades:6d}  '
         f'{wins:6d}  '
         f'{losses:6d}    '
         f'{rate:6.2f}  '
         f'{sum_ticks:5d}  '
         f'{sum_total:5d}  '
+        f'{sum_fee:5d}  '
         f'{profit_factor:8.4f}   '
         f'{max_win:6d}    '
         f'{max_loss:6d}'
     )
 
-    if out_file:
-        df.drop(columns=['total_ticks', 'tick_capture', 'is_win', 'total_win', 'total_loss'], inplace=True)
-        df.to_csv(out_file, index=False)
+
+def print_statistics(df: pd.DataFrame):
+    """ print trade statistics for trade pairs """
+    click.echo()
+    click.secho('    ' + STATISTICS_HEADER, bold=True)
+    click.secho('    ' + statistics_row(df))
 
 if __name__ == "__main__":
     sim()

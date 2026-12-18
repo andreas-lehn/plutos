@@ -1,0 +1,261 @@
+#
+# Test PositionManager
+#
+
+from types import SimpleNamespace
+
+import pytest
+
+from plutos.hephaistos import config
+from plutos.hephaistos.core import PositionManager
+
+
+SIZE = 12  # candle size in seconds
+
+
+def at(hour: int, minute: int, second: int = 0) -> int:
+    """ index of the 12s candle starting at the given Chicago time (session starts 17:00) """
+    return (((hour - 17) % 24) * 3600 + minute * 60 + second) // SIZE
+
+
+def candle(low=100, high=110, close=105, swing_low=95, swing_high=115, p_long=0.0, p_short=0.0,
+           index=at(12, 0), swing_low_age=2, swing_high_age=2, atr=10):
+    """ a minimal candle with only the attributes the position manager reads """
+    return SimpleNamespace(
+        low=low, high=high, close=close,
+        swing_low=swing_low, swing_high=swing_high,
+        swing_low_age=swing_low_age, swing_high_age=swing_high_age,
+        p_long=p_long, p_short=p_short,
+        index=index, size=SIZE, atr=atr,
+    )
+
+
+def feed(pm, c):
+    """ process a single candle, the chart contains only this candle """
+    pm.on_candle(c, [c])
+    return c
+
+
+@pytest.fixture
+def pm():
+    return PositionManager()
+
+
+@pytest.fixture(autouse=True)
+def fixed_config(monkeypatch):
+    """ make tests independent of the current tuning in config.py """
+    monkeypatch.setattr(config, 'P_THRESHOLD_LONG', 0.4)
+    monkeypatch.setattr(config, 'P_THRESHOLD_SHORT', 0.4)
+    monkeypatch.setattr(config, 'RISK', 48)
+    monkeypatch.setattr(config, 'MAX_SWING_AGE', 5)
+    monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_DELAY', 3)
+    monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0.5)
+    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 0)
+    monkeypatch.setattr(config, 'NASDAQ_OPEN', (15 * 60 + 30) * 60)
+    monkeypatch.setattr(config, 'LOCK_BEFORE_NASDAQ', 10 * 60)
+    monkeypatch.setattr(config, 'LOCK_AFTER_NASDAQ', 30 * 60)
+
+
+def test_stays_flat_without_signal(pm):
+    c = candle()
+    pm.on_candle(c, [c])
+    assert (c.contracts, c.stop_loss, c.entry, c.exit) == (0, None, False, False)
+
+
+def test_enter_long_with_stop_at_swing_low(pm):
+    c = candle(p_long=0.5)
+    pm.on_candle(c, [c])
+    assert (c.contracts, c.stop_loss, c.entry) == (1, 95, True)
+
+
+def test_enter_short_with_stop_at_swing_high(pm):
+    c = candle(p_short=0.5)
+    pm.on_candle(c, [c])
+    assert (c.contracts, c.stop_loss, c.entry) == (-1, 115, True)
+
+
+def test_no_entry_if_swing_too_far_away(pm):
+    c = candle(p_long=0.5, low=190, high=210, close=200, swing_low=200 - 48)
+    pm.on_candle(c, [c])
+    assert c.contracts == 0
+
+
+@pytest.mark.parametrize('age, contracts', [(5, 1), (6, 0)])
+def test_long_entry_only_if_swing_low_is_young(pm, age, contracts):
+    c = candle(p_long=0.5, swing_low_age=age)
+    pm.on_candle(c, [c])
+    assert c.contracts == contracts
+
+
+@pytest.mark.parametrize('age, contracts', [(5, -1), (6, 0)])
+def test_short_entry_only_if_swing_high_is_young(pm, age, contracts):
+    c = candle(p_short=0.5, swing_high_age=age)
+    pm.on_candle(c, [c])
+    assert c.contracts == contracts
+
+
+def test_long_stop_at_lowest_low_since_swing_low(pm):
+    """ the candles after the swing low went below it, but no new swing low is detected yet """
+    after_swing = candle(low=93)
+    c = candle(p_long=0.5, low=100, close=105, swing_low=95, swing_low_age=2)
+    pm.on_candle(c, [after_swing, c])
+    assert (c.contracts, c.stop_loss) == (1, 93)
+
+
+def test_short_stop_at_wick_of_signal_candle(pm):
+    """ the signal candle itself has a wick above the swing high """
+    c = candle(p_short=0.5, high=120, close=105, swing_high=115, swing_high_age=2)
+    pm.on_candle(c, [candle(), c])
+    assert (c.contracts, c.stop_loss) == (-1, 120)
+
+
+def test_stop_ignores_candles_before_swing(pm):
+    """ only candles after the swing count, older ones are not looked at """
+    before_swing = candle(high=200)
+    c = candle(p_short=0.5, high=110, close=105, swing_high=115, swing_high_age=1)
+    pm.on_candle(c, [before_swing, c])
+    assert (c.contracts, c.stop_loss) == (-1, 115)
+
+
+def test_no_entry_if_wick_makes_risk_too_big(pm):
+    c = candle(p_short=0.5, high=105 + 48, close=105, swing_high=115)
+    pm.on_candle(c, [c])
+    assert c.contracts == 0
+
+
+def test_no_entry_on_conflicting_signals(pm):
+    c = candle(p_long=0.5, p_short=0.5)
+    pm.on_candle(c, [c])
+    assert c.contracts == 0
+
+
+def test_no_entry_on_conflicting_signals_even_if_only_one_side_is_possible(pm):
+    """ case of candle 4676 on 2026-10-01: short not possible (swing high too far away), long possible """
+    c = candle(p_long=0.41, p_short=0.46, close=105, swing_low=95, swing_high=105 + 48)
+    pm.on_candle(c, [c])
+    assert c.contracts == 0
+
+
+def test_stopped_out_long(pm):
+    feed(pm, candle(p_long=0.5))            # enter, stop at 95
+    c = candle(low=94, p_long=0.5)                     # crosses stop
+    pm.on_candle(c, [c])
+    assert (c.contracts, c.stop_loss, c.exit, c.entry) == (0, None, True, False)
+
+
+def test_stopped_out_short(pm):
+    feed(pm, candle(p_short=0.5))           # enter, stop at 115
+    c = candle(high=116)
+    pm.on_candle(c, [c])
+    assert (c.contracts, c.exit) == (0, True)
+
+
+def test_touching_stop_is_not_a_stop_out(pm):
+    """ same rule as the broker simulation: price must cross the stop """
+    feed(pm, candle(p_long=0.5))
+    c = candle(low=95)
+    pm.on_candle(c, [c])
+    assert c.contracts == 1
+
+
+def test_reentry_possible_one_candle_after_exit(pm):
+    feed(pm, candle(p_long=0.5))
+    feed(pm, candle(low=94))                 # stopped out
+    c = candle(low=100, swing_low=93, p_long=0.5)
+    pm.on_candle(c, [c])
+    assert (c.contracts, c.entry) == (1, True)
+
+
+def test_stop_follows_higher_swing_low(pm):
+    feed(pm, candle(p_long=0.5))            # stop at 95
+    c = candle(swing_low=99)
+    pm.on_candle(c, [c])
+    assert c.stop_loss == 99
+
+
+def test_stop_is_never_widened(pm):
+    feed(pm, candle(p_long=0.5))            # stop at 95
+    c = candle(swing_low=90)
+    pm.on_candle(c, [c])
+    assert c.stop_loss == 95
+
+
+def test_stop_stays_below_close(pm):
+    feed(pm, candle(p_long=0.5))
+    c = candle(low=100, close=105, swing_low=106)
+    pm.on_candle(c, [c])
+    assert c.stop_loss == 95
+
+
+def test_short_stop_follows_lower_swing_high(pm):
+    feed(pm, candle(p_short=0.5))           # stop at 115
+    c = candle(swing_high=112)
+    pm.on_candle(c, [c])
+    assert c.stop_loss == 112
+
+
+def test_stop_follows_low_after_delay(pm):
+    feed(pm, candle(p_long=0.5))            # enter, stop at 95
+    c1 = candle(low=105, close=110)
+    pm.on_candle(c1, [c1])                             # candle 1 in position
+    c2 = candle(low=105, close=110)
+    pm.on_candle(c2, [c2])                             # candle 2 in position
+    assert c2.stop_loss == 95                          # no adaption before delay
+    c3 = candle(low=105, close=110)
+    pm.on_candle(c3, [c3])                             # candle 3: adaption starts
+    assert c3.stop_loss == 100                         # 0.5 * 105 + 0.5 * 95
+
+
+def test_trailed_long_stop_keeps_min_distance_to_low(pm, monkeypatch):
+    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 2)
+    feed(pm, candle(p_long=0.5, atr=10))           # enter, stop at 95, min distance 20
+    feed(pm, candle(low=110, close=115, swing_low=101))
+    c = feed(pm, candle(low=120, close=125, swing_low=101))
+    assert c.stop_loss == 95                         # 101 > 110 - 20 and 101 > 120 - 20: too close
+    c = feed(pm, candle(low=125, close=130, swing_low=104))
+    assert c.stop_loss == 104                        # 104 <= 125 - 20
+
+
+def test_trailed_short_stop_keeps_min_distance_to_high(pm, monkeypatch):
+    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 2)
+    feed(pm, candle(p_short=0.5, atr=10))          # enter, stop at 115, min distance 20
+    c = feed(pm, candle(high=100, close=95, swing_high=110))
+    assert c.stop_loss == 115                        # 110 < 100 + 20: too close
+    c = feed(pm, candle(high=90, close=85, swing_high=110))
+    assert c.stop_loss == 110                        # 110 >= 90 + 20
+
+
+def test_index_helper():
+    assert at(17, 0) == 0
+    assert at(8, 20) == 4600
+    assert at(9, 0) == 4800
+
+
+@pytest.mark.parametrize('index, locked', [
+    (at(8, 19, 48), False),     # last candle before the lock
+    (at(8, 20),     True),      # lock starts 10 min before Nasdaq open
+    (at(8, 30),     True),      # Nasdaq open
+    (at(8, 59, 48), True),      # last candle of the lock
+    (at(9, 0),      False),     # lock ends 30 min after Nasdaq open
+])
+def test_trading_lock_window(index, locked):
+    assert PositionManager.is_trading_locked(candle(index=index)) == locked
+
+
+def test_no_entry_while_locked(pm):
+    c = candle(p_long=0.5, index=at(8, 35))
+    pm.on_candle(c, [c])
+    assert (c.contracts, c.entry, c.locked) == (0, False, True)
+
+
+def test_open_position_is_closed_when_lock_starts(pm):
+    feed(pm, candle(p_long=0.5, index=at(8, 19, 48)))   # enter before lock
+    c = candle(p_long=0.5, index=at(8, 20))                        # lock starts
+    pm.on_candle(c, [c])
+    assert (c.contracts, c.stop_loss, c.exit, c.entry) == (0, None, True, False)
+
+
+def test_entry_possible_after_lock(pm):
+    c = candle(p_long=0.5, index=at(9, 0))
+    pm.on_candle(c, [c])
+    assert (c.contracts, c.entry, c.locked) == (1, True, False)

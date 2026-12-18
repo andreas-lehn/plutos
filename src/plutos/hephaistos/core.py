@@ -20,9 +20,152 @@ from . import labeler
 from . import config
 
 
+class PositionManager:
+    """ manages an imagined position based on the candles of a chart
+
+    The position manager decides at the end of each candle
+    whether to enter, to stay in or to leave a position.
+    It writes its decisions into the candle, so they can be visualized:
+
+     * `contracts`  number of contracts at the end of the candle: > 0 (long), < 0 (short), 0 (flat)
+     * `stop_loss`  absolute stop loss price in ticks, None if flat
+     * `entry`      True if a position is entered at the end of this candle
+     * `exit`       True if the position was left: stopped out within this candle
+                    or closed at the end of this candle because trading is locked
+     * `locked`     True if trading is locked (around Nasdaq open)
+
+    The position is imagined: it is not known what the broker really executes.
+    An entry is assumed to be executed at the beginning of the next candle.
+    A stop out is assumed if the low (long) or high (short) of a candle crosses the stop loss.
+    While trading is locked, no position is entered and an open position is closed.
+    """
+
+    FIELDNAMES = ['contracts', 'stop_loss', 'entry', 'exit', 'locked']
+
+    def __init__(self):
+        self.contracts: int = 0         # > 0 = long, < 0 = short, 0 = flat (today always 1 contract)
+        self.stop_loss: int = None      # absolute stop loss price in ticks
+        self.candles_in_position = 0    # number of candles since entry
+        self.min_distance: int = 0      # min distance of a trailed stop loss to low (long) / high (short)
+
+    @property
+    def is_flat(self) -> bool:
+        return self.contracts == 0
+
+    def on_candle(self, candle: Candle, chart: Chart):
+        """ process a candle and update the position """
+        candle.entry, candle.exit = False, False
+        candle.locked = PositionManager.is_trading_locked(candle)
+
+        if not self.is_flat:
+            self.candles_in_position += 1
+            if self.is_stopped_out(candle) or candle.locked:
+                self.leave()
+                candle.exit = True
+            else:
+                self.trail_stop_loss(candle)
+
+        if self.is_flat and not candle.exit and not candle.locked:
+            self.try_entry(candle, chart)
+            candle.entry = not self.is_flat
+
+        candle.contracts = self.contracts
+        candle.stop_loss = self.stop_loss
+
+    @staticmethod
+    def is_trading_locked(candle: Candle) -> bool:
+        """ True if the candle lies within the trading lock around Nasdaq open
+
+        The start of a candle in seconds since start of the session is index * size.
+        """
+        lock_start = (config.NASDAQ_OPEN - config.LOCK_BEFORE_NASDAQ) // candle.size
+        lock_end   = (config.NASDAQ_OPEN + config.LOCK_AFTER_NASDAQ)  // candle.size
+        return lock_start <= candle.index < lock_end
+
+    def is_stopped_out(self, candle: Candle) -> bool:
+        """ True if the price crossed the stop loss within the candle """
+        if self.contracts > 0:
+            return candle.low < self.stop_loss
+        return candle.high > self.stop_loss
+
+    def leave(self):
+        self.contracts = 0
+        self.stop_loss = None
+        self.candles_in_position = 0
+        self.min_distance = 0
+
+    def try_entry(self, candle: Candle, chart: Chart):
+        """ enter a position if the model gives a signal and the swing is near and young enough
+
+        A young swing means the trend has just started: we want to join it early.
+        The stop loss is the most extreme price since the last swing (see initial_stop_loss).
+
+        No entry at all if the model signals long and short at the same time,
+        regardless of whether an entry would be possible on either side.
+        """
+        signal_long  = candle.p_long  >= config.P_THRESHOLD_LONG
+        signal_short = candle.p_short >= config.P_THRESHOLD_SHORT
+        if signal_long and signal_short:
+            return
+
+        if signal_long and candle.swing_low_age <= config.MAX_SWING_AGE:
+            stop_loss = PositionManager.initial_stop_loss(1, candle, chart)
+            if 0 < candle.close - stop_loss < config.RISK:
+                self.contracts, self.stop_loss = 1, stop_loss
+                self.min_distance = round(config.TRAIL_MIN_DISTANCE_ATR * candle.atr)
+        elif signal_short and candle.swing_high_age <= config.MAX_SWING_AGE:
+            stop_loss = PositionManager.initial_stop_loss(-1, candle, chart)
+            if 0 < stop_loss - candle.close < config.RISK:
+                self.contracts, self.stop_loss = -1, stop_loss
+                self.min_distance = round(config.TRAIL_MIN_DISTANCE_ATR * candle.atr)
+
+    @staticmethod
+    def initial_stop_loss(contracts: int, candle: Candle, chart: Chart) -> int:
+        """ the lowest low (long) or highest high (short) since the last swing
+
+        Usually this is the swing itself. But candles after the swing may already have
+        gone beyond it (e.g. a wick of the signal candle), before a new swing is detected.
+        chart[-1] is the current candle, chart[-age] the first candle after the swing.
+        """
+        if contracts > 0:
+            recent = [chart[-1 - i].low for i in range(min(candle.swing_low_age, len(chart)))]
+            return min([candle.swing_low] + recent)
+        else:
+            recent = [chart[-1 - i].high for i in range(min(candle.swing_high_age, len(chart)))]
+            return max([candle.swing_high] + recent)
+
+    def trail_stop_loss(self, candle: Candle):
+        """ trail the stop loss (see N032)
+
+         1. The stop loss follows the latest swing low (long) or swing high (short).
+         2. After STOP_LOSS_ADAPTION_DELAY candles in position, the stop loss
+            additionally follows the low (long) or high (short) of the candle,
+            filtered with STOP_LOSS_ADAPTION_FACTOR.
+
+        The stop loss is only moved in the direction of profit, never widened,
+        and it always stays on the safe side of the close of the candle.
+        It keeps a min distance to the low (long) or high (short) of the candle:
+        TRAIL_MIN_DISTANCE_ATR times the ATR at entry. Typical counter moves
+        within a trend shall not stop us out.
+        """
+        candidates = [candle.swing_low if self.contracts > 0 else candle.swing_high]
+        if self.candles_in_position >= config.STOP_LOSS_ADAPTION_DELAY:
+            extreme = candle.low if self.contracts > 0 else candle.high
+            f = config.STOP_LOSS_ADAPTION_FACTOR
+            candidates.append(round(f * extreme + (1 - f) * self.stop_loss))
+
+        for candidate in candidates:
+            if self.contracts > 0 and self.stop_loss < candidate < candle.close \
+                    and candidate <= candle.low - self.min_distance:
+                self.stop_loss = candidate
+            elif self.contracts < 0 and candle.close < candidate < self.stop_loss \
+                    and candidate >= candle.high + self.min_distance:
+                self.stop_loss = candidate
+
+
 class Hephaistos:
 
-    FIELDNAMES = ['p_short', 'p_long', 'signal_short', 'signal_long']
+    FIELDNAMES = ['p_short', 'p_long']
 
     def __init__(self):
         self.model_long, self.model_short = load_models()
@@ -39,8 +182,6 @@ class Hephaistos:
 
         candle.p_short = p_short
         candle.p_long  = p_long
-        candle.signal_short = p_short >= config.P_THRESHOLD_SHORT
-        candle.signal_long  = p_long  >= config.P_THRESHOLD_LONG
 
     def simulate(file, num_candles: int = None): # pragma: no cover
         main_chart = Chart(config.CANDLE_SIZE)
@@ -48,6 +189,8 @@ class Hephaistos:
         model.charts.append(main_chart)
         hephaistos = Hephaistos()
         main_chart.register_callback(hephaistos.on_candle)
+        pos_man = PositionManager()
+        main_chart.register_callback(pos_man.on_candle)
         model.simulate_file(file, num_candles * config.CANDLE_SIZE if num_candles else marketdata.SECONDS_OF_DAY)
         return main_chart
 
@@ -96,11 +239,11 @@ class FeatureGenerator:
         data['ema_slow']   = relative_change(ema_slow, average)
         #data['ema_spread'] = candle.ema_spread / candle.ema_slow
         
-        data['swing_low']     = relative_change(candle.swing_low, average)
+        data['swing_low']     = relative_change(candle.pivot_low, average)   # feature name kept for compatibility with trained models
         #data['swing_low_age'] = candle.swing_low_age
         #data['swing_low_dt']  = candle.swing_low_dt
         
-        data['swing_high']     = relative_change(candle.swing_high, average)
+        data['swing_high']     = relative_change(candle.pivot_high, average)  # feature name kept for compatibility with trained models
         #data['swing_high_age'] = candle.swing_high_age
         #data['swing_high_dt']  = candle.swing_high_dt
 
@@ -538,7 +681,7 @@ def sim(file: Path, num_candles: int, label: bool, out_file: Path): # pragma; no
     """ evaluate a trades file with Hephaistos """
 
     chart = Hephaistos.simulate(file, num_candles)
-    fieldnames = Candle.FIELDNAMES + Hephaistos.FIELDNAMES
+    fieldnames = Candle.FIELDNAMES + Hephaistos.FIELDNAMES + PositionManager.FIELDNAMES
     if label:
         labeler.label(chart)
         fieldnames += FeatureGenerator.TARGET_FIELDNAMES

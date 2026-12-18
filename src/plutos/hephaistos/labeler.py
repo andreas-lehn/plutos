@@ -29,8 +29,8 @@ def label(chart: Chart):
             candle_1 = chart[i + 1]
             candle_2 = chart[i + 2]
             delta = (candle_2.average - candle_1.average) / candle_1.average
-            candle.target_short = delta < -config.WIN_FACTOR
-            candle.target_long  = delta >  config.WIN_FACTOR
+            candle.target_short = (delta < -config.WIN_FACTOR) and candle.pre_short
+            candle.target_long  = (delta >  config.WIN_FACTOR) and candle.pre_long
 
 
 def generate_chart(file: Path, candle_size: int) -> Chart:  # pragma: no cover

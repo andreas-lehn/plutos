@@ -109,4 +109,3 @@ class TradeMatcher:
         for trade in self.trades_source:
             for pair in self.process(trade):
                 yield pair
-

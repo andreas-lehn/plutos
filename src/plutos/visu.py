@@ -59,6 +59,26 @@ def show(chart_file: io.TextIOWrapper, start:int, num_candles: int):
     if 'contracts' in df_sticks.columns:
         additional_plots.append(mpf.make_addplot(df_sticks['contracts'], type='bar', width=0.5, panel=2))
 
+    if {'stop_loss', 'entry', 'exit', 'contracts'} <= set(df_sticks.columns):
+        # the stop set at the end of candle n-1 is the one that is active during candle n
+        active_stop = df_sticks['stop_loss'].shift(1) / 4
+        if active_stop.notna().any():
+            additional_plots.append(mpf.make_addplot(active_stop.values, type='scatter', marker='_', color='dimgrey', markersize=4*markersize, panel=0))
+
+        # entry: decided at candle n, filled at the open of candle n+1
+        entered = df_sticks['entry'].shift(1, fill_value=False).astype(bool)
+        entry_side = df_sticks['contracts'].shift(1)
+        # exit: stop out at the active stop; trading lock at the close (filled at the next open)
+        exit_price = active_stop.where(~df_sticks['locked'], df_sticks['Close']) if 'locked' in df_sticks.columns else active_stop
+        exited = df_sticks['exit'].astype(bool)
+        exit_side = df_sticks['contracts'].shift(1)   # position held before the exit
+
+        buy  = np.where(entered & (entry_side > 0), df_sticks['Open'], np.where(exited & (exit_side < 0), exit_price, np.nan))
+        sell = np.where(entered & (entry_side < 0), df_sticks['Open'], np.where(exited & (exit_side > 0), exit_price, np.nan))
+        for prices, marker, color in [(buy, '^', 'blue'), (sell, 'v', 'red')]:
+            if not np.isnan(prices).all():
+                additional_plots.append(mpf.make_addplot(prices, type='scatter', marker=marker, color=color, edgecolors='black', linewidths=0.5, markersize=6*markersize, panel=0))
+
     if 'target_long' in df_sticks.columns:
         df_sticks["long"]  = np.where(df_sticks["target_long"], df_sticks["Low"] - 2, np.nan)
         if df_sticks["long"].notna().any():

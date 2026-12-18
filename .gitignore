@@ -220,3 +220,6 @@ credentials.txt
 .DS_Store
 databento
 data
+
+# generated chart and simulation files in the project root
+/*.csv

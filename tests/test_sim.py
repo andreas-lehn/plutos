@@ -3,7 +3,7 @@
 #
 
 import pytest
-from plutos.chartsim import BrokerProxy
+from plutos.sim import BrokerProxy
 from plutos.trade import Trade
 
 @pytest.fixture
