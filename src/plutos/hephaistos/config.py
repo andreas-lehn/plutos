@@ -22,6 +22,7 @@ WIN_FACTOR   = 1.2 * TREND_FACTOR
 STOP_LOSS_ADAPTION_FACTOR = 0.5 # stop loss adaption factor
 STOP_LOSS_ADAPTION_DELAY  = 3   # delay befor stop loss is adapted
 TRAIL_MIN_DISTANCE_ATR    = 1.5 # trailed stop loss keeps this distance (in ATR at entry) to high (short) / low (long)
+SWING_STOP_BUFFER_ATR     = 0.25 # trailed stop loss is placed this distance (in ATR at entry) beyond a new swing
 
 # no new trades in volatile or illiquid phases (analysis of 12s candle ranges, 44 days, Dec 2026)
 # (first, last + 1) candle index; computed from (hours * 60 + minutes) * 60 seconds since session start (17:00 Chicago)

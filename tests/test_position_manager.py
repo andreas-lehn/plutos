@@ -47,6 +47,7 @@ def fixed_config(monkeypatch):
     monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_DELAY', 3)
     monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0.5)
     monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 0)
+    monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0)
     monkeypatch.setattr(config, 'TRADING_LOCKS', [(4600, 4800)])   # 08:20 - 09:00
 
 
@@ -200,23 +201,61 @@ def test_stop_follows_low_after_delay(pm):
     assert c3.stop_loss == 100                         # 0.5 * 105 + 0.5 * 95
 
 
-def test_trailed_long_stop_keeps_min_distance_to_low(pm, monkeypatch):
+def test_long_stop_follows_swing_low_without_min_distance(pm, monkeypatch):
     monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 2)
-    feed(pm, candle(p_long=0.5, atr=10))           # enter, stop at 95, min distance 20
-    feed(pm, candle(low=110, close=115, swing_low=101))
-    c = feed(pm, candle(low=120, close=125, swing_low=101))
-    assert c.stop_loss == 95                         # 101 > 110 - 20 and 101 > 120 - 20: too close
-    c = feed(pm, candle(low=125, close=130, swing_low=104))
-    assert c.stop_loss == 104                        # 104 <= 125 - 20
+    feed(pm, candle(p_long=0.5, atr=10))             # enter, stop at 95, min distance 20
+    c = feed(pm, candle(low=110, close=115, swing_low=105))
+    assert c.stop_loss == 105                          # new swing low, only 5 below the low
 
 
-def test_trailed_short_stop_keeps_min_distance_to_high(pm, monkeypatch):
+def test_short_stop_follows_swing_high_without_min_distance(pm, monkeypatch):
     monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 2)
-    feed(pm, candle(p_short=0.5, atr=10))          # enter, stop at 115, min distance 20
-    c = feed(pm, candle(high=100, close=95, swing_high=110))
-    assert c.stop_loss == 115                        # 110 < 100 + 20: too close
-    c = feed(pm, candle(high=90, close=85, swing_high=110))
-    assert c.stop_loss == 110                        # 110 >= 90 + 20
+    feed(pm, candle(p_short=0.5, atr=10))            # enter, stop at 115, min distance 20
+    c = feed(pm, candle(high=100, close=95, swing_high=105))
+    assert c.stop_loss == 105                          # new swing high, only 5 above the high
+
+
+def test_long_stop_is_placed_buffer_below_swing_low(pm, monkeypatch):
+    monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0.25)
+    feed(pm, candle(p_long=0.5, atr=20))             # enter, stop at 95, buffer 5
+    c = feed(pm, candle(low=110, close=115, swing_low=105))
+    assert c.stop_loss == 100                          # 5 below the new swing low
+
+
+def test_short_stop_is_placed_buffer_above_swing_high(pm, monkeypatch):
+    monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0.25)
+    feed(pm, candle(p_short=0.5, atr=20))            # enter, stop at 115, buffer 5
+    c = feed(pm, candle(high=100, close=95, swing_high=105))
+    assert c.stop_loss == 110                          # 5 above the new swing high
+
+
+def test_buffer_never_widens_the_stop(pm, monkeypatch):
+    monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0.25)
+    feed(pm, candle(p_long=0.5, atr=20))             # enter, stop at 95 (at the swing low), buffer 5
+    c = feed(pm, candle(low=110, close=115, swing_low=95))
+    assert c.stop_loss == 95                           # 95 - 5 would widen the stop
+
+
+def test_long_adaption_to_low_keeps_min_distance(pm, monkeypatch):
+    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 2)
+    feed(pm, candle(p_long=0.5, atr=10))             # enter, stop at 95, min distance 20
+    feed(pm, candle(low=110, close=115))             # candle 1 in position
+    feed(pm, candle(low=110, close=115))             # candle 2
+    c = feed(pm, candle(low=110, close=115))         # candle 3: adaption to 0.5 * 110 + 0.5 * 95 = 102
+    assert c.stop_loss == 95                           # 102 > 110 - 20: too close
+    c = feed(pm, candle(low=140, close=145))         # adaption to 0.5 * 140 + 0.5 * 95 = 118 (rounded)
+    assert c.stop_loss == 118                          # 118 <= 140 - 20
+
+
+def test_short_adaption_to_high_keeps_min_distance(pm, monkeypatch):
+    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 2)
+    feed(pm, candle(p_short=0.5, atr=10))            # enter, stop at 115, min distance 20
+    feed(pm, candle(high=100, close=95))
+    feed(pm, candle(high=100, close=95))
+    c = feed(pm, candle(high=100, close=95))         # adaption to 0.5 * 100 + 0.5 * 115 = 108
+    assert c.stop_loss == 115                          # 108 < 100 + 20: too close
+    c = feed(pm, candle(high=70, close=65))          # adaption to 0.5 * 70 + 0.5 * 115 = 92 (rounded)
+    assert c.stop_loss == 92                           # 92 >= 70 + 20
 
 
 @pytest.mark.parametrize('index, locked', [
