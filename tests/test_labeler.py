@@ -29,7 +29,8 @@ def candle(i, low=100, high=110, open=105, close=105, swing_low=95, swing_high=1
 @pytest.fixture(autouse=True)
 def fixed_config(monkeypatch):
     """ make tests independent of the current tuning in config.py """
-    monkeypatch.setattr(config, 'RISK', 48)
+    monkeypatch.setattr(config, 'MAX_RISK_ATR', 4.8)
+    monkeypatch.setattr(config, 'MIN_SWING_DISTANCE_ATR', 0)
     monkeypatch.setattr(config, 'MAX_SWING_AGE', 5)
     monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_DELAY', 3)
     monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0.5)

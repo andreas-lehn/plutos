@@ -50,8 +50,8 @@ def trade_results(candles: list):
     """ set pre_long / pre_short and result_long / result_short of each candle
 
     pre is True if the position manager would be allowed to enter at this candle
-    (ignoring the model signal): not trading locked, swing not too old, 0 < risk < RISK,
-    and there is a next candle for the entry.
+    (ignoring the model signal): not trading locked, the entry conditions of
+    PositionManager.entry_stop_loss are met, and there is a next candle for the entry.
 
     The result is the gross profit in ticks of a trade entered at this candle,
     if the position manager would have been allowed to enter (ignoring the model signal),
@@ -76,11 +76,8 @@ def trade_results(candles: list):
             continue
         view = ChartView(candles, n)
         for side in (1, -1):
-            age = candle.swing_low_age if side > 0 else candle.swing_high_age
-            if age > config.MAX_SWING_AGE:
-                continue
-            stop_loss = PositionManager.initial_stop_loss(side, candle, view)
-            if not 0 < (candle.close - stop_loss) * side < config.RISK:
+            stop_loss = PositionManager.entry_stop_loss(side, candle, view)
+            if stop_loss is None:
                 continue
             if side > 0:
                 candle.pre_long = True
