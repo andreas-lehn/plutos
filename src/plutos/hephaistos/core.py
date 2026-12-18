@@ -678,7 +678,7 @@ def sim(file: Path, num_candles: int, label: bool, out_file: Path): # pragma; no
     fieldnames = Candle.FIELDNAMES + Hephaistos.FIELDNAMES + PositionManager.FIELDNAMES
     if label:
         labeler.label(chart)
-        fieldnames += FeatureGenerator.TARGET_FIELDNAMES
+        fieldnames += FeatureGenerator.TARGET_FIELDNAMES + labeler.RESULT_FIELDNAMES
 
     if not out_file:
         file_parts = marketdata.parse_path(file)
