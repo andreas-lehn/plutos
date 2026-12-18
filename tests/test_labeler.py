@@ -46,6 +46,7 @@ def test_long_stopped_out():
     trade_results(candles)
     assert candles[0].result_long == 95 - 106
     assert candles[0].result_short is None
+    assert (candles[0].pre_long, candles[0].pre_short) == (True, False)
 
 
 def test_short_stopped_out():
@@ -56,6 +57,7 @@ def test_short_stopped_out():
     trade_results(candles)
     assert candles[0].result_short == 104 - 115
     assert candles[0].result_long is None
+    assert (candles[0].pre_long, candles[0].pre_short) == (False, True)
 
 
 def test_profit_after_trailing():
@@ -77,12 +79,14 @@ def test_trade_goes_on_within_trading_lock():
     trade_results(candles)
     assert candles[0].result_long == 95 - 106
     assert candles[2].result_long is None                      # but no new entry while locked
+    assert (candles[2].pre_long, candles[2].pre_short) == (False, False)
 
 
 def test_no_result_if_swing_too_old():
     candles = [candle(0, swing_low_age=6, swing_high_age=6), candle(1), candle(2), candle(3)]
     trade_results(candles)
     assert (candles[0].result_long, candles[0].result_short) == (None, None)
+    assert (candles[0].pre_long, candles[0].pre_short) == (False, False)
 
 
 def test_no_result_if_risk_too_big():
@@ -90,12 +94,21 @@ def test_no_result_if_risk_too_big():
                candle(1), candle(2), candle(3)]
     trade_results(candles)
     assert candles[0].result_long is None
+    assert candles[0].pre_long is False
 
 
 def test_no_result_if_trade_not_finished():
     candles = [candle(0, swing_high_age=9), candle(1), candle(2), candle(3)]
     trade_results(candles)
     assert candles[0].result_long is None
+    assert candles[0].pre_long is True                         # entry possible, only the result is unknown
+
+
+def test_no_entry_at_last_candle():
+    candles = [candle(0), candle(1)]
+    trade_results(candles)
+    assert (candles[1].pre_long, candles[1].pre_short) == (False, False)
+    assert (candles[0].pre_long, candles[0].pre_short) == (True, True)
 
 
 def test_candles_are_not_modified_by_position_manager():

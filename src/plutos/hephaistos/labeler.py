@@ -14,19 +14,13 @@ from . import config
 
 
 def label(chart: Chart):
-    """ label a chart """
+    """ label a chart
+
+    pre_long / pre_short: the position manager could enter at this candle (see trade_results).
+    """
     trade_results(list(chart))
     for i, candle in enumerate(chart):
-        candle.pre_short, candle.target_short = False, False
-        candle.pre_long,  candle.target_long  = False, False
-        if i > 2:
-            candle_1 = chart[i - 1]
-            candle_2 = chart[i - 2]
-            delta_1 = (  candle.average - candle_1.average) / candle_1.average
-            delta_2 = (candle_1.average - candle_2.average) / candle_2.average
-            candle.pre_short = delta_1 < -config.TREND_FACTOR and delta_2 < -config.TREND_FACTOR
-            candle.pre_long  = delta_1 >  config.TREND_FACTOR and delta_2 >  config.TREND_FACTOR
-
+        candle.target_short, candle.target_long = False, False
         if i < len(chart) - 2:
             candle_1 = chart[i + 1]
             candle_2 = chart[i + 2]
@@ -53,7 +47,11 @@ class ChartView:
 
 
 def trade_results(candles: list):
-    """ set result_long / result_short of each candle
+    """ set pre_long / pre_short and result_long / result_short of each candle
+
+    pre is True if the position manager would be allowed to enter at this candle
+    (ignoring the model signal): not trading locked, swing not too old, 0 < risk < RISK,
+    and there is a next candle for the entry.
 
     The result is the gross profit in ticks of a trade entered at this candle,
     if the position manager would have been allowed to enter (ignoring the model signal),
@@ -72,6 +70,7 @@ def trade_results(candles: list):
                               swing_high=c.swing_high, index=c.index, size=c.size) for c in candles]
 
     for n, candle in enumerate(candles):
+        candle.pre_long, candle.pre_short = False, False
         candle.result_long, candle.result_short = None, None
         if n >= len(candles) - 1 or PositionManager.is_trading_locked(candle):
             continue
@@ -83,6 +82,10 @@ def trade_results(candles: list):
             stop_loss = PositionManager.initial_stop_loss(side, candle, view)
             if not 0 < (candle.close - stop_loss) * side < config.RISK:
                 continue
+            if side > 0:
+                candle.pre_long = True
+            else:
+                candle.pre_short = True
             result = play_trade(candles, copies, n, side, stop_loss, candle.atr)
             if side > 0:
                 candle.result_long = result
