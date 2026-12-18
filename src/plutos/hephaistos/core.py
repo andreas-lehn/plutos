@@ -46,6 +46,7 @@ class PositionManager:
         self.stop_loss: int = None      # absolute stop loss price in ticks
         self.candles_in_position = 0    # number of candles since entry
         self.min_distance: int = 0      # min distance of a trailed stop loss to low (long) / high (short)
+        self.swing_buffer: int = 0      # distance of a trailed stop loss beyond a new swing
 
     @property
     def is_flat(self) -> bool:
@@ -87,6 +88,13 @@ class PositionManager:
         self.stop_loss = None
         self.candles_in_position = 0
         self.min_distance = 0
+        self.swing_buffer = 0
+
+    def enter(self, contracts: int, stop_loss: int, atr: float):
+        """ enter a position; distances for trailing the stop loss are fixed with the ATR at entry """
+        self.contracts, self.stop_loss = contracts, stop_loss
+        self.min_distance = round(config.TRAIL_MIN_DISTANCE_ATR * atr)
+        self.swing_buffer = round(config.SWING_STOP_BUFFER_ATR * atr)
 
     def try_entry(self, candle: Candle, chart: Chart):
         """ enter a position if the model gives a signal and the swing is near and young enough
@@ -105,13 +113,11 @@ class PositionManager:
         if signal_long and candle.swing_low_age <= config.MAX_SWING_AGE:
             stop_loss = PositionManager.initial_stop_loss(1, candle, chart)
             if 0 < candle.close - stop_loss < config.RISK:
-                self.contracts, self.stop_loss = 1, stop_loss
-                self.min_distance = round(config.TRAIL_MIN_DISTANCE_ATR * candle.atr)
+                self.enter(1, stop_loss, candle.atr)
         elif signal_short and candle.swing_high_age <= config.MAX_SWING_AGE:
             stop_loss = PositionManager.initial_stop_loss(-1, candle, chart)
             if 0 < stop_loss - candle.close < config.RISK:
-                self.contracts, self.stop_loss = -1, stop_loss
-                self.min_distance = round(config.TRAIL_MIN_DISTANCE_ATR * candle.atr)
+                self.enter(-1, stop_loss, candle.atr)
 
     @staticmethod
     def initial_stop_loss(contracts: int, candle: Candle, chart: Chart) -> int:
@@ -131,30 +137,38 @@ class PositionManager:
     def trail_stop_loss(self, candle: Candle):
         """ trail the stop loss (see N032)
 
-         1. The stop loss follows the latest swing low (long) or swing high (short).
+         1. The stop loss follows the latest swing low (long) or swing high (short),
+            placed SWING_STOP_BUFFER_ATR times the ATR at entry beyond the swing.
          2. After STOP_LOSS_ADAPTION_DELAY candles in position, the stop loss
             additionally follows the low (long) or high (short) of the candle,
             filtered with STOP_LOSS_ADAPTION_FACTOR.
 
         The stop loss is only moved in the direction of profit, never widened,
         and it always stays on the safe side of the close of the candle.
-        It keeps a min distance to the low (long) or high (short) of the candle:
-        TRAIL_MIN_DISTANCE_ATR times the ATR at entry. Typical counter moves
-        within a trend shall not stop us out.
+        The adaption to the low/high (2.) keeps a min distance to the low (long) or high (short)
+        of the candle: TRAIL_MIN_DISTANCE_ATR times the ATR at entry. Typical counter moves
+        within a trend shall not stop us out. A new swing (1.) is followed without min distance.
         """
-        candidates = [candle.swing_low if self.contracts > 0 else candle.swing_high]
+        if self.contracts > 0:
+            swing = candle.swing_low - self.swing_buffer
+        else:
+            swing = candle.swing_high + self.swing_buffer
+        self.move_stop_loss(swing, candle, min_distance=0)
+
         if self.candles_in_position >= config.STOP_LOSS_ADAPTION_DELAY:
             extreme = candle.low if self.contracts > 0 else candle.high
             f = config.STOP_LOSS_ADAPTION_FACTOR
-            candidates.append(round(f * extreme + (1 - f) * self.stop_loss))
+            self.move_stop_loss(round(f * extreme + (1 - f) * self.stop_loss), candle, self.min_distance)
 
-        for candidate in candidates:
-            if self.contracts > 0 and self.stop_loss < candidate < candle.close \
-                    and candidate <= candle.low - self.min_distance:
-                self.stop_loss = candidate
-            elif self.contracts < 0 and candle.close < candidate < self.stop_loss \
-                    and candidate >= candle.high + self.min_distance:
-                self.stop_loss = candidate
+    def move_stop_loss(self, candidate: int, candle: Candle, min_distance: int):
+        """ move the stop loss to candidate if it is in the direction of profit, on the safe side
+            of the close and at least min_distance away from the low (long) or high (short) of the candle """
+        if self.contracts > 0 and self.stop_loss < candidate < candle.close \
+                and candidate <= candle.low - min_distance:
+            self.stop_loss = candidate
+        elif self.contracts < 0 and candle.close < candidate < self.stop_loss \
+                and candidate >= candle.high + min_distance:
+            self.stop_loss = candidate
 
 
 class Hephaistos:

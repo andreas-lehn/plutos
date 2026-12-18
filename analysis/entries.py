@@ -29,10 +29,10 @@ class ChartView:
         return self.candles[self.n + 1 + k]
 
 
-def play(candles, n, side, stop_loss, min_distance):
+def play(candles, n, side, stop_loss, atr):
     """ play a trade entered at candle n; returns (result, exit candle, reason) or None at end of data """
     pm = PositionManager()
-    pm.contracts, pm.stop_loss, pm.min_distance = side, stop_loss, min_distance
+    pm.enter(side, stop_loss, atr)
     entry = candles[n + 1].open
     for i in range(n + 1, len(candles) - 1):
         c = candles[i]
@@ -66,8 +66,7 @@ def main(dbn: str, out: str):
             risk = (c.close - stop) * side
             if not 0 < risk < config.RISK:
                 continue
-            min_distance = round(config.TRAIL_MIN_DISTANCE_ATR * c.atr)
-            r = play(candles, n, side, stop, min_distance)
+            r = play(candles, n, side, stop, c.atr)
             if r is None:
                 continue
             result, exit_index, reason = r
