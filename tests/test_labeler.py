@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from plutos.hephaistos import config
+from plutos.kairos import config
 from plutos.hephaistos.labeler import trade_results
 
 
@@ -32,9 +32,7 @@ def fixed_config(monkeypatch):
     monkeypatch.setattr(config, 'MAX_RISK_ATR', 4.8)
     monkeypatch.setattr(config, 'MIN_SWING_DISTANCE_ATR', 0)
     monkeypatch.setattr(config, 'MAX_SWING_AGE', 5)
-    monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_DELAY', 3)
-    monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0.5)
-    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 0)
+    monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 100)   # trailing stop far away: off
     monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0)
     monkeypatch.setattr(config, 'TRADING_LOCKS', [LOCK])
 

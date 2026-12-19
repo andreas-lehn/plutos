@@ -12,6 +12,7 @@ from .. import marketdata
 from ..chart import MarketModel, Chart, Candle
 from . import config
 from ..kairos import config as kairos_config
+from ..kairos.core import PositionManager
 
 
 def label(chart: Chart):
@@ -63,12 +64,10 @@ def trade_results(candles: list):
 
     Prices as in 'plutos estimate': entry at the open of the next candle, stop out at the active stop.
     """
-    from .core import PositionManager   # imported here: core imports labeler
-
     # light copies: the position manager writes its decisions into the candles it gets,
     # this must not overwrite the decisions of a real simulation in the chart
     copies = [SimpleNamespace(low=c.low, high=c.high, close=c.close, swing_low=c.swing_low,
-                              swing_high=c.swing_high, index=c.index, size=c.size) for c in candles]
+                              swing_high=c.swing_high, index=c.index, size=c.size, signal=0) for c in candles]
 
     for n, candle in enumerate(candles):
         candle.pre_long, candle.pre_short = False, False
@@ -93,8 +92,6 @@ def trade_results(candles: list):
 
 def play_trade(candles: list, copies: list, n: int, contracts: int, stop_loss: int, atr: float) -> int:
     """ play a trade entered at candle n with the position manager, returns the gross result in ticks """
-    from .core import PositionManager
-
     pm = PositionManager()
     pm.enter(contracts, stop_loss, atr)
     entry = candles[n + 1].open
