@@ -2,13 +2,14 @@
     usage: signal_log.py [KEY=VALUE ...] DBN OUT_CHART OUT_LOG """
 import sys, csv
 from plutos.hephaistos import config
-from plutos.hephaistos.core import PositionManager
+from plutos.kairos import config as kairos_config
+from plutos.kairos.core import PositionManager
 from plutos.hephaistos.cli import hephaistos
 
 # optional config overrides: KEY=VALUE arguments before the positional ones
 while '=' in sys.argv[1]:
     key, value = sys.argv.pop(1).split('=')
-    setattr(config, key, float(value))
+    setattr(kairos_config if hasattr(kairos_config, key) else config, key, float(value))
 
 log = []
 orig = PositionManager.on_candle
@@ -32,9 +33,9 @@ def on_candle(self, candle, chart):
     elif candle.exit:                      reason = 'exit_candle'
     elif candle.locked:                    reason = 'locked'
     elif side == 'conflict':               reason = 'conflict'
-    elif age > config.MAX_SWING_AGE:       reason = 'swing_age'
-    elif distance < config.MIN_SWING_DISTANCE_ATR * candle.atr: reason = 'swing_too_close'
-    elif risk > config.MAX_RISK_ATR * candle.atr: reason = 'risk_too_big'
+    elif age > kairos_config.MAX_SWING_AGE:       reason = 'swing_age'
+    elif distance < kairos_config.MIN_SWING_DISTANCE_ATR * candle.atr: reason = 'swing_too_close'
+    elif risk > kairos_config.MAX_RISK_ATR * candle.atr: reason = 'risk_too_big'
     elif risk <= 0:                        reason = 'risk_zero'
     else:                                  reason = '???'
     log.append(dict(index=candle.index, side=side, p_long=round(candle.p_long, 3), p_short=round(candle.p_short, 3),

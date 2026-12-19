@@ -12,8 +12,8 @@ import sys, csv
 from pathlib import Path
 
 from plutos.chart import Chart, MarketModel
-from plutos.hephaistos import config
-from plutos.hephaistos.core import PositionManager
+from plutos.kairos import config
+from plutos.kairos.core import PositionManager
 
 
 class ChartView:

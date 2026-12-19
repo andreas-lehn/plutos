@@ -87,34 +87,34 @@ def show(chart_file: io.TextIOWrapper, start:int, num_candles: int):
 
         buy  = np.where(entered & (entry_side > 0), df_sticks['Open'], np.where(exited & (exit_side < 0), exit_price, np.nan))
         sell = np.where(entered & (entry_side < 0), df_sticks['Open'], np.where(exited & (exit_side > 0), exit_price, np.nan))
-        for prices, marker, color in [(buy, '^', 'blue'), (sell, 'v', 'red')]:
+        for prices, marker, color in [(buy, '^', 'blue'), (sell, 'v', 'gold')]:
             if not np.isnan(prices).all():
                 additional_plots.append(mpf.make_addplot(prices, type='scatter', marker=marker, color=color, edgecolors='black', linewidths=0.5, markersize=6*markersize, panel=0))
 
     if 'target_long' in df_sticks.columns:
         df_sticks["long"]  = np.where(df_sticks["target_long"], df_sticks["Low"] - 2, np.nan)
         if df_sticks["long"].notna().any():
-            additional_plots.append(mpf.make_addplot(df_sticks["long"].values, type="scatter", marker="^", color="white", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
+            additional_plots.append(mpf.make_addplot(df_sticks["long"].values, type="scatter", marker="^", color="lightskyblue", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
 
     if 'target_short' in df_sticks.columns:
         df_sticks["short"] = np.where(df_sticks["target_short"], df_sticks["High"] + 2, np.nan)
         if df_sticks["short"].notna().any():
-            additional_plots.append(mpf.make_addplot(df_sticks["short"], type="scatter", marker="v", color="black", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
+            additional_plots.append(mpf.make_addplot(df_sticks["short"], type="scatter", marker="v", color="khaki", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
         
     if 'target_trade' in df_sticks.columns:
         df_sticks["trade"]  = np.where(df_sticks["target_trade"] == False, df_sticks["average"], np.nan)
         if df_sticks["trade"].notna().any():
             additional_plots.append(mpf.make_addplot(df_sticks["trade"].values, type="scatter", marker="o", color="red", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
         
-    if 'signal_long' in df_sticks.columns:
-        df_sticks["s_long"]  = np.where(df_sticks["signal_long"], df_sticks["Low"] - 4, np.nan)
+    if 'signal' in df_sticks.columns:
+        df_sticks["s_long"]  = np.where(df_sticks["signal"] > 0, df_sticks["Low"] - 4, np.nan)
         if df_sticks["s_long"].notna().any():
-            additional_plots.append(mpf.make_addplot(df_sticks["s_long"].values, type="scatter", marker="^", color="green", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
+            additional_plots.append(mpf.make_addplot(df_sticks["s_long"].values, type="scatter", marker="^", color="white", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
 
-    if 'signal_short' in df_sticks.columns:
-        df_sticks["s_short"] = np.where(df_sticks["signal_short"], df_sticks["High"] + 4, np.nan)
+    if 'signal' in df_sticks.columns:
+        df_sticks["s_short"] = np.where(df_sticks["signal"] < 0, df_sticks["High"] + 4, np.nan)
         if df_sticks["s_short"].notna().any():
-            additional_plots.append(mpf.make_addplot(df_sticks["s_short"], type="scatter", marker="v", color="red", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
+            additional_plots.append(mpf.make_addplot(df_sticks["s_short"], type="scatter", marker="v", color="black", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
 
     # 3. Candlestick-Basisplot erstellen und Achsen abfangen
     fig, axlist = mpf.plot(

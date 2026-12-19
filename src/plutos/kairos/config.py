@@ -1,0 +1,21 @@
+#
+# kairos/config.py
+#
+
+CANDLE_SIZE = 12 # size of a candle in seconds: the chart traded on, all candle indices and ATR values refer to it
+
+MAX_SWING_AGE = 5 # max age of swing low/high
+MIN_SWING_DISTANCE_ATR = 0.5 # close must already be this far (in ATR) away from the swing: trend continuation, not trend start
+MAX_RISK_ATR = 2.0 # max distance (in ATR) of close to the initial stop loss: beyond, the trend has mostly run
+
+TRAILING_STOP_ATR         = 1.5 # trailing stop: follows the low (long) / high (short) at this distance (in ATR at entry)
+SWING_STOP_BUFFER_ATR     = 0.25 # trailed stop loss is placed this distance (in ATR at entry) beyond a new swing
+
+# no new trades in volatile or illiquid phases (analysis of 12s candle ranges, 44 days, Dec 2026)
+# (first, last + 1) candle index; computed from (hours * 60 + minutes) * 60 seconds since session start (17:00 Chicago)
+TRADING_LOCKS = [
+    (                    0,            15  * 60 // CANDLE_SIZE),  # 17:00 - 17:15  session open: 2.4x range at 17:00, calm from 17:07
+    ((15 * 60 + 20) * 60 // CANDLE_SIZE, (17 * 60) * 60 // CANDLE_SIZE),  # 08:20 - 10:00  Nasdaq open 8:30 (9:30 New York)
+    ((21 * 60 + 45) * 60 // CANDLE_SIZE, (23 * 60) * 60 // CANDLE_SIZE),  # 14:45 - 16:00  New York close 15:00 (closing auction
+                                                                          #                from 14:50), afterwards thin market
+]
