@@ -20,15 +20,21 @@ def label(chart: Chart):
 
     pre_long / pre_short: the position manager could enter at this candle (see trade_results).
     """
-    trade_results(list(chart))
-    for i, candle in enumerate(chart):
-        candle.target_short, candle.target_long = False, False
-        if i < len(chart) - 2:
-            candle_1 = chart[i + 1]
-            candle_2 = chart[i + 2]
-            delta = (candle_2.average - candle_1.average) / candle_1.average
-            candle.target_short = (delta < -config.WIN_FACTOR) and candle.pre_short
-            candle.target_long  = (delta >  config.WIN_FACTOR) and candle.pre_long
+    candles = list(chart)
+    trade_results(candles)
+    for n, candle in enumerate(candles):
+        candle.target_long = candle.pre_long and is_target(candles, n, 1)
+        candle.target_short = candle.pre_short and is_target(candles, n, -1)
+
+
+def is_target(candles: list, n: int, side: int) -> bool:
+    """ True if the average price moves in the direction of side (+1 long, -1 short)
+    by more than config.WIN_FACTOR from candle n+1 to candle n+2 """
+    if n >= len(candles) - 2:
+        return False
+    average_1, average_2 = candles[n + 1].average, candles[n + 2].average
+    delta = (average_2 - average_1) / average_1
+    return side * delta > config.WIN_FACTOR
 
 
 RESULT_FIELDNAMES = ['result_long', 'result_short']
