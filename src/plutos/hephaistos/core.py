@@ -27,7 +27,7 @@ class Hephaistos:
     FIELDNAMES = ['p_short', 'p_long', 'signal']
 
     def __init__(self):
-        self.model_long, self.model_short = load_models()
+        self.model_short, self.model_long = load_models()
 
  
     def on_candle(self, candle: Candle, chart: Chart):

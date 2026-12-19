@@ -4,6 +4,7 @@
 
 import pandas as pd
 from plutos.hephaistos import config
+from plutos.hephaistos import core
 from plutos.hephaistos.core import FeatureGenerator, Hephaistos
 from pathlib import Path
 import pytest
@@ -31,3 +32,11 @@ def test_signal(monkeypatch, p_long, p_short, signal):
     monkeypatch.setattr(config, 'P_THRESHOLD_LONG', 0.4)
     monkeypatch.setattr(config, 'P_THRESHOLD_SHORT', 0.4)
     assert Hephaistos.signal(p_long, p_short) == signal
+
+
+def test_models_are_assigned_to_their_side(monkeypatch):
+    """ the long model must deliver p_long and the short model p_short """
+    monkeypatch.setattr(core, 'load_model', lambda model, target_name: setattr(model, 'target_name', target_name))
+    hephaistos = Hephaistos()
+    assert hephaistos.model_short.target_name == 'short'
+    assert hephaistos.model_long.target_name == 'long'
