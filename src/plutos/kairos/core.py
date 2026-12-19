@@ -3,7 +3,6 @@
 #
 
 from ..chart import Candle, Chart
-from ..hephaistos import config as hephaistos_config   # P_THRESHOLD_*: to be replaced by a signal of the candle
 
 from . import config
 
@@ -82,21 +81,14 @@ class PositionManager:
         self.swing_buffer = round(config.SWING_STOP_BUFFER_ATR * atr)
 
     def try_entry(self, candle: Candle, chart: Chart):
-        """ enter a position if the model gives a signal and an entry is possible (see entry_stop_loss)
+        """ enter a position if the candle carries a signal and an entry is possible (see entry_stop_loss)
 
-        No entry at all if the model signals long and short at the same time,
-        regardless of whether an entry would be possible on either side.
+        candle.signal is given by the signal source (e.g. hephaistos): 1 = long, -1 = short, 0 = none.
         """
-        signal_long  = candle.p_long  >= hephaistos_config.P_THRESHOLD_LONG
-        signal_short = candle.p_short >= hephaistos_config.P_THRESHOLD_SHORT
-        if signal_long and signal_short:
-            return
-
-        side = 1 if signal_long else -1 if signal_short else 0
-        if side:
-            stop_loss = PositionManager.entry_stop_loss(side, candle, chart)
+        if candle.signal:
+            stop_loss = PositionManager.entry_stop_loss(candle.signal, candle, chart)
             if stop_loss is not None:
-                self.enter(side, stop_loss, candle.atr)
+                self.enter(candle.signal, stop_loss, candle.atr)
 
     @staticmethod
     def entry_stop_loss(contracts: int, candle: Candle, chart: Chart) -> int | None:
