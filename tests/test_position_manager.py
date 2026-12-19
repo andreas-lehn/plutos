@@ -43,8 +43,7 @@ def fixed_config(monkeypatch):
     monkeypatch.setattr(config, 'MAX_RISK_ATR', 2.0)
     monkeypatch.setattr(config, 'MAX_SWING_AGE', 5)
     monkeypatch.setattr(config, 'MIN_SWING_DISTANCE_ATR', 0)
-    monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0)   # no adaption to low/high, tests for it set it
-    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 0)
+    monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 100)   # trailing stop far away: off, tests for it set it
     monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0)
     monkeypatch.setattr(config, 'TRADING_LOCKS', [(4600, 4800)])   # 08:20 - 09:00
 
@@ -206,23 +205,45 @@ def test_short_stop_follows_lower_swing_high(pm):
     assert c.stop_loss == 112
 
 
-def test_stop_follows_low_from_first_candle(pm, monkeypatch):
-    monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0.5)
-    feed(pm, candle(signal=1))            # enter, stop at 95
-    c = feed(pm, candle(low=105, close=110))           # candle 1 in position
-    assert c.stop_loss == 100                          # 0.5 * 105 + 0.5 * 95
+def test_long_trailing_stop_follows_low(pm, monkeypatch):
+    monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 1)
+    feed(pm, candle(signal=1, atr=10))               # enter, stop at 95, trailing distance 10
+    c = feed(pm, candle(low=110, close=115))           # from the first candle in position
+    assert c.stop_loss == 100                          # 110 - 10
+    c = feed(pm, candle(low=108, close=112))
+    assert c.stop_loss == 100                          # 98 would widen the stop
+    c = feed(pm, candle(low=120, close=125))
+    assert c.stop_loss == 110
 
 
-def test_long_stop_follows_swing_low_without_min_distance(pm, monkeypatch):
-    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 2)
-    feed(pm, candle(signal=1, atr=10))             # enter, stop at 95, min distance 20
+def test_short_trailing_stop_follows_high(pm, monkeypatch):
+    monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 1)
+    feed(pm, candle(signal=-1, atr=10))              # enter, stop at 115, trailing distance 10
+    c = feed(pm, candle(high=100, close=95))
+    assert c.stop_loss == 110                          # 100 + 10
+    c = feed(pm, candle(high=102, close=98))
+    assert c.stop_loss == 110                          # 112 would widen the stop
+    c = feed(pm, candle(high=90, close=85))
+    assert c.stop_loss == 100
+
+
+def test_tighter_of_swing_and_trailing_stop_wins(pm, monkeypatch):
+    monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 1)
+    feed(pm, candle(signal=1, atr=10))               # enter, stop at 95, trailing distance 10
+    c = feed(pm, candle(low=120, close=125, swing_low=105))
+    assert c.stop_loss == 110                          # trailing stop 110 is tighter than swing low 105
+
+
+def test_long_stop_follows_swing_low_closer_than_trailing_distance(pm, monkeypatch):
+    monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 2)
+    feed(pm, candle(signal=1, atr=10))             # enter, stop at 95, trailing distance 20
     c = feed(pm, candle(low=110, close=115, swing_low=105))
     assert c.stop_loss == 105                          # new swing low, only 5 below the low
 
 
-def test_short_stop_follows_swing_high_without_min_distance(pm, monkeypatch):
-    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 2)
-    feed(pm, candle(signal=-1, atr=10))            # enter, stop at 115, min distance 20
+def test_short_stop_follows_swing_high_closer_than_trailing_distance(pm, monkeypatch):
+    monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 2)
+    feed(pm, candle(signal=-1, atr=10))            # enter, stop at 115, trailing distance 20
     c = feed(pm, candle(high=100, close=95, swing_high=105))
     assert c.stop_loss == 105                          # new swing high, only 5 above the high
 
@@ -246,26 +267,6 @@ def test_buffer_never_widens_the_stop(pm, monkeypatch):
     feed(pm, candle(signal=1, atr=20))             # enter, stop at 95 (at the swing low), buffer 5
     c = feed(pm, candle(low=110, close=115, swing_low=95))
     assert c.stop_loss == 95                           # 95 - 5 would widen the stop
-
-
-def test_long_adaption_to_low_keeps_min_distance(pm, monkeypatch):
-    monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0.5)
-    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 2)
-    feed(pm, candle(signal=1, atr=10))             # enter, stop at 95, min distance 20
-    c = feed(pm, candle(low=110, close=115))         # adaption to 0.5 * 110 + 0.5 * 95 = 102
-    assert c.stop_loss == 95                           # 102 > 110 - 20: too close
-    c = feed(pm, candle(low=140, close=145))         # adaption to 0.5 * 140 + 0.5 * 95 = 118 (rounded)
-    assert c.stop_loss == 118                          # 118 <= 140 - 20
-
-
-def test_short_adaption_to_high_keeps_min_distance(pm, monkeypatch):
-    monkeypatch.setattr(config, 'STOP_LOSS_ADAPTION_FACTOR', 0.5)
-    monkeypatch.setattr(config, 'TRAIL_MIN_DISTANCE_ATR', 2)
-    feed(pm, candle(signal=-1, atr=10))            # enter, stop at 115, min distance 20
-    c = feed(pm, candle(high=100, close=95))         # adaption to 0.5 * 100 + 0.5 * 115 = 108
-    assert c.stop_loss == 115                          # 108 < 100 + 20: too close
-    c = feed(pm, candle(high=70, close=65))          # adaption to 0.5 * 70 + 0.5 * 115 = 92 (rounded)
-    assert c.stop_loss == 92                           # 92 >= 70 + 20
 
 
 @pytest.mark.parametrize('index, locked', [

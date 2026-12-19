@@ -8,8 +8,7 @@ MAX_SWING_AGE = 5 # max age of swing low/high
 MIN_SWING_DISTANCE_ATR = 0.5 # close must already be this far (in ATR) away from the swing: trend continuation, not trend start
 MAX_RISK_ATR = 2.0 # max distance (in ATR) of close to the initial stop loss: beyond, the trend has mostly run
 
-STOP_LOSS_ADAPTION_FACTOR = 0.5 # stop loss adaption factor
-TRAIL_MIN_DISTANCE_ATR    = 1.5 # trailed stop loss keeps this distance (in ATR at entry) to high (short) / low (long)
+TRAILING_STOP_ATR         = 1.5 # trailing stop: follows the low (long) / high (short) at this distance (in ATR at entry)
 SWING_STOP_BUFFER_ATR     = 0.25 # trailed stop loss is placed this distance (in ATR at entry) beyond a new swing
 
 # no new trades in volatile or illiquid phases (analysis of 12s candle ranges, 44 days, Dec 2026)
