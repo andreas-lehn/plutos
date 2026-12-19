@@ -79,10 +79,22 @@ def delta_change(v_0, v_1, v_2):
 
 
 class FeatureGenerator:
-    """ delivers a feature set for each candle in a chart """
+    """ collects a feature set for each candle and delivers them together with the target values
 
-    def __init__(self, chart: Chart):
-        self.chart = chart
+    Features and targets are created in two separate steps:
+      1. on_candle creates the features of a candle. Features must never look into the future.
+      2. The labeler sets the targets. It works on the complete chart and may look into the future.
+    Iterate over the generator after both steps.
+    """
+
+    def __init__(self):
+        self.feature_sets = []  # pairs of candle and feature set
+
+    def on_candle(self, candle: Candle, chart: Chart):
+        """ create and collect the feature set of a candle """
+        feature_set = FeatureGenerator.feature_set(candle, chart)
+        if feature_set:
+            self.feature_sets.append((candle, feature_set))
 
     def feature_set(candle: Candle, chart: Chart):
         """ creates feature set of a candle """
@@ -232,11 +244,8 @@ class FeatureGenerator:
     TARGET_FIELDNAMES = ['pre_short', 'target_short', 'pre_long', 'target_long']
 
     def __iter__(self):
-        """ iterate through the chart and yield features sets """
-        for candle in self.chart:
-            feature_set = FeatureGenerator.feature_set(candle, self.chart)
-            if not feature_set:
-                continue
+        """ yield the collected feature sets including the targets of the labeled candles """
+        for candle, feature_set in self.feature_sets:
             FeatureGenerator.append_targets(feature_set, candle)
             yield feature_set
 
@@ -455,9 +464,10 @@ def prepare_cmd(source_dir: Path, out_dir: Path):  #pragma: no cover
         main_chart = Chart(candle_size=kairos_config.CANDLE_SIZE)
         model = MarketModel()
         model.charts.append(main_chart)
+        features = FeatureGenerator()
+        main_chart.register_callback(features.on_candle)
         model.simulate_file(path)
         labeler.label(main_chart)
-        features = FeatureGenerator(main_chart)
         with open(FeatureGenerator.data_path(path, out_dir), "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=FeatureGenerator.FEATURE_FIELDNAMES + FeatureGenerator.TARGET_FIELDNAMES)
             writer.writeheader()
