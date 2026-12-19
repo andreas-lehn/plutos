@@ -52,6 +52,8 @@ Alle Preis-Merkmale sind durch die ATR geteilt und in Handelsrichtung gedreht (p
 | `run_with.py KEY=VALUE ... SKRIPT ARGS` | ein Skript mit geänderter Config ausführen (z. B. `CANDLE_SIZE=60`) |
 | `signal_log.py [KEY=VALUE ...] DBN CHART LOG` | `hephaistos sim` mit geänderter Config; protokolliert für jede Signalkerze, warum (nicht) eingestiegen wurde |
 | `trail_replay.py CHART_DIR close\|extreme` | Nachziehen des Stops mit verschiedenen Mindestabständen nachspielen (Logik ist eine Kopie eines älteren Stands) |
+| `kairos_entries.py DBN OUT_CSV` | jeder mögliche Einstieg mit den Einstiegsbedingungen und dem Nachziehen des aktuellen Kairos; mit `run_with.py` z. B. verschiedene `TRAILING_STOP_ATR` vergleichen |
+| `early_stop.py DBN OUT_CSV` | jeder mögliche Einstieg zweimal: Kairos wie er ist und mit vollem Anfangsrisiko, bis der Kurs im Gewinn ist. Zeigt, ob der Trailing-Stop direkt nach dem Einstieg fälschlich ausstoppt |
 
 ## Ergebnisse vom 18.12.2026 (44 Tage, Stand des PositionManager bei Commit be479b2)
 
@@ -61,3 +63,11 @@ Alle Preis-Merkmale sind durch die ATR geteilt und in Handelsrichtung gedreht (p
 - Kurs-, Orderflow- und Volumenprofil-Merkmale ändern die Trefferquote, das mittlere Ergebnis bleibt aber bei etwa 0, auf 12 s wie auf 60 s.
 - Ein XGBoost über alle Merkmale zeigt auf den Testtagen keinen stabilen Vorteil.
 - Vorsicht am Tag des Kontraktwechsels: Das Profil der Vorsession stammt dann aus dem anderen Kontrakt (`model_test.py` blendet es dort aus).
+
+## Ergebnisse vom 19.12.2026 (44 Tage, Kairos mit Trailing-Stop)
+
+- `kairos_entries.py` mit `TRAILING_STOP_ATR` 1,0 bis 3,0 gegen die alte Anpassung (Faktor 0,5, Mindestabstand 1,5 ATR):
+  über alle Einstiege kaum Unterschied (etwa −3,1 netto/Einstieg). Bei Einstiegen, die die ersten 5 Kerzen überstehen,
+  ist der engere Trailing-Stop besser (1,5 ATR: 9,7 statt 9,2 netto/Einstieg). Gewählt: 1,5 ATR.
+- `early_stop.py`: Bei 9,5 % der Einstiege zieht der Trailing-Stop schon in der ersten Kerze nach (Anfangsrisiko > 1,5 ATR).
+  Fälschlich ausgestoppt werden nur 0,16 %, im Ergebnis neutral. Bei kleinerem `TRAILING_STOP_ATR` erneut prüfen.
