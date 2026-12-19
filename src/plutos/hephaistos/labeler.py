@@ -10,6 +10,7 @@ from collections import deque
 from .. import marketdata
 from ..chart import MarketModel, Chart, Candle
 from . import config
+from ..kairos import config as kairos_config
 
 
 def label(chart: Chart):
@@ -46,7 +47,7 @@ def generate_chart(file: Path, candle_size: int) -> Chart:  # pragma: no cover
 @click.argument('file', type=click.Path(), help='name of market data file (.dbn)')
 def label_cmd(file: Path): # pragma: no cover
     """ create a labeled chart """
-    chart = generate_chart(file, config.CANDLE_SIZE)
+    chart = generate_chart(file, kairos_config.CANDLE_SIZE)
     label(chart)
 
     file_parts = marketdata.parse_path(file)

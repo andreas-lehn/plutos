@@ -15,7 +15,7 @@ import databento as db
 
 from plutos import cme
 from plutos.chart import Chart, MarketModel
-from plutos.hephaistos import config
+from plutos.kairos import config
 
 
 def main(dbn: str, out: str):

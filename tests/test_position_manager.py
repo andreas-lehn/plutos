@@ -6,8 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from plutos.hephaistos import config
-from plutos.hephaistos.core import PositionManager
+from plutos.hephaistos import config as hephaistos_config
+from plutos.kairos import config
+from plutos.kairos.core import PositionManager
 
 
 SIZE = 12  # candle size in seconds
@@ -40,8 +41,8 @@ def pm():
 @pytest.fixture(autouse=True)
 def fixed_config(monkeypatch):
     """ make tests independent of the current tuning in config.py """
-    monkeypatch.setattr(config, 'P_THRESHOLD_LONG', 0.4)
-    monkeypatch.setattr(config, 'P_THRESHOLD_SHORT', 0.4)
+    monkeypatch.setattr(hephaistos_config, 'P_THRESHOLD_LONG', 0.4)
+    monkeypatch.setattr(hephaistos_config, 'P_THRESHOLD_SHORT', 0.4)
     monkeypatch.setattr(config, 'MAX_RISK_ATR', 2.0)
     monkeypatch.setattr(config, 'MAX_SWING_AGE', 5)
     monkeypatch.setattr(config, 'MIN_SWING_DISTANCE_ATR', 0)

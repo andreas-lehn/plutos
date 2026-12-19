@@ -14,7 +14,7 @@ import numpy as np
 from scipy.signal import find_peaks
 
 from plutos.chart import Chart, MarketModel
-from plutos.hephaistos import config
+from plutos.kairos import config
 
 SMOOTH = 8          # half width of smoothing window in ticks
 NO_NODE = 50.0      # distance (in ATR) if there is no node in that direction
