@@ -223,3 +223,6 @@ data
 
 # generated chart and simulation files in the project root
 /*.csv
+
+# personal todo list, never committed
+/todo.md
