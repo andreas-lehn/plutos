@@ -9,7 +9,6 @@ MIN_SWING_DISTANCE_ATR = 0.5 # close must already be this far (in ATR) away from
 MAX_RISK_ATR = 2.0 # max distance (in ATR) of close to the initial stop loss: beyond, the trend has mostly run
 
 STOP_LOSS_ADAPTION_FACTOR = 0.5 # stop loss adaption factor
-STOP_LOSS_ADAPTION_DELAY  = 3   # delay befor stop loss is adapted
 TRAIL_MIN_DISTANCE_ATR    = 1.5 # trailed stop loss keeps this distance (in ATR at entry) to high (short) / low (long)
 SWING_STOP_BUFFER_ATR     = 0.25 # trailed stop loss is placed this distance (in ATR at entry) beyond a new swing
 

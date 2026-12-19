@@ -32,7 +32,6 @@ class PositionManager:
     def __init__(self):
         self.contracts: int = 0         # > 0 = long, < 0 = short, 0 = flat (today always 1 contract)
         self.stop_loss: int = None      # absolute stop loss price in ticks
-        self.candles_in_position = 0    # number of candles since entry
         self.min_distance: int = 0      # min distance of a trailed stop loss to low (long) / high (short)
         self.swing_buffer: int = 0      # distance of a trailed stop loss beyond a new swing
 
@@ -46,7 +45,6 @@ class PositionManager:
         candle.locked = PositionManager.is_trading_locked(candle)
 
         if not self.is_flat:
-            self.candles_in_position += 1
             if self.is_stopped_out(candle):
                 self.leave()
                 candle.exit = True
@@ -74,7 +72,6 @@ class PositionManager:
     def leave(self):
         self.contracts = 0
         self.stop_loss = None
-        self.candles_in_position = 0
         self.min_distance = 0
         self.swing_buffer = 0
 
@@ -143,8 +140,7 @@ class PositionManager:
 
          1. The stop loss follows the latest swing low (long) or swing high (short),
             placed SWING_STOP_BUFFER_ATR times the ATR at entry beyond the swing.
-         2. After STOP_LOSS_ADAPTION_DELAY candles in position, the stop loss
-            additionally follows the low (long) or high (short) of the candle,
+         2. The stop loss additionally follows the low (long) or high (short) of the candle,
             filtered with STOP_LOSS_ADAPTION_FACTOR.
 
         The stop loss is only moved in the direction of profit, never widened,
@@ -159,10 +155,9 @@ class PositionManager:
             swing = candle.swing_high + self.swing_buffer
         self.move_stop_loss(swing, candle, min_distance=0)
 
-        if self.candles_in_position >= config.STOP_LOSS_ADAPTION_DELAY:
-            extreme = candle.low if self.contracts > 0 else candle.high
-            f = config.STOP_LOSS_ADAPTION_FACTOR
-            self.move_stop_loss(round(f * extreme + (1 - f) * self.stop_loss), candle, self.min_distance)
+        extreme = candle.low if self.contracts > 0 else candle.high
+        f = config.STOP_LOSS_ADAPTION_FACTOR
+        self.move_stop_loss(round(f * extreme + (1 - f) * self.stop_loss), candle, self.min_distance)
 
     def move_stop_loss(self, candidate: int, candle: Candle, min_distance: int):
         """ move the stop loss to candidate if it is in the direction of profit, on the safe side
