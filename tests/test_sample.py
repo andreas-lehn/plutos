@@ -333,3 +333,11 @@ def test_VolumeProfile_value_area_bridges_prices_without_volume():
 
 def test_VolumeProfile_value_area_of_empty_profile():
     assert VolumeProfile().value_area() is None
+
+
+def test_add_profile_to_itself():
+    profile = VolumeProfile.make(100, [1, 2, 3])
+    profile += profile
+    assert list(profile) == [(100, 2), (101, 4), (102, 6)]
+    assert profile.volume == 12
+    assert profile.average == VolumeProfile.make(100, [1, 2, 3]).average
