@@ -103,6 +103,7 @@ class FeatureGenerator:
             return None
 
         data = dict()
+        atr = candle.atr    # unit of all price distances: always the ATR of the current candle, also for movements of earlier candles
         low = candle.low
         average = candle.average
         high = candle.high
@@ -114,21 +115,21 @@ class FeatureGenerator:
         #data['open']  = relative_change(candle.open, average)
         #data['low']   = relative_change(candle.low, average)
         #data['high']  = relative_change(candle.high, average)
-        data['close'] = relative_change(candle.close, average)
+        data['close'] = (candle.close - average) / atr
 
-        data['atr']   = candle.atr / average
+        data['atr']   = atr / average
         #data['range'] = candle.range / candle.atr
         #data['delta'] = candle.delta / candle.atr
         
         #data['ema_fast']   = relative_change(ema_fast, average)
-        data['ema_slow']   = relative_change(ema_slow, average)
+        data['ema_slow']   = (ema_slow - average) / atr
         #data['ema_spread'] = candle.ema_spread / candle.ema_slow
         
-        data['swing_low']     = relative_change(candle.pivot_low, average)   # feature name kept for compatibility with trained models
+        data['swing_low']     = (candle.pivot_low - average) / atr   # feature name kept for compatibility with trained models
         #data['swing_low_age'] = candle.swing_low_age
         #data['swing_low_dt']  = candle.swing_low_dt
         
-        data['swing_high']     = relative_change(candle.pivot_high, average)  # feature name kept for compatibility with trained models
+        data['swing_high']     = (candle.pivot_high - average) / atr  # feature name kept for compatibility with trained models
         #data['swing_high_age'] = candle.swing_high_age
         #data['swing_high_dt']  = candle.swing_high_dt
 
@@ -147,14 +148,14 @@ class FeatureGenerator:
         volume_1 = candle_1.volume
         #data['open_1']       = relative_change(candle.open, candle_1.open) 
         #data['low_1']        = relative_change(low, low_1)
-        data['average_1']    = relative_change(average, average_1)
+        data['average_1']    = (average - average_1) / atr
         #data['high_1']       = relative_change(high, high_1)
         #data['close_1']      = relative_change(candle.close, candle_1.close)
         #data['ema_fast_1']   = relative_change(ema_fast, ema_fast_1)
         #data['ema_slow_1']   = relative_change(ema_slow, ema_slow_1)   # redundant: proportional to ema_slow
         #data['ema_spread_1'] = relative_change(ema_spread, ema_spread_1)
         data['volume_1']     = relative_change(volume, volume_1)
-        data['impulse']      = abs(average - average_1) / candle.atr
+        data['impulse']      = abs(average - average_1) / atr
   
         candle_2 = chart[-3]
         low_2 = candle_2.low
@@ -173,7 +174,7 @@ class FeatureGenerator:
         #data['volume_2']     = relative_change(volume, volume_2)
 
         #data['a_low']        = delta_change(low, low_1, low_2)
-        data['a_average']    = delta_change(average, average_1, average_2)
+        data['a_average']    = ((average - average_1) - (average_1 - average_2)) / atr
         #data['a_high']       = delta_change(high, high_1, high_2)
         #data['a_ema_fast']   = delta_change(ema_fast, ema_fast_1, ema_fast_2)
         #data['a_ema_slow']   = delta_change(ema_slow, ema_slow_1, ema_slow_2)   # redundant: nearly proportional to average_1
