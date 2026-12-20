@@ -2,7 +2,7 @@
 # kairos/config.py
 #
 
-CANDLE_SIZE = 12 # size of a candle in seconds: the chart traded on, all candle indices and ATR values refer to it
+CANDLE_SIZE = 36 # size of a candle in seconds: the chart traded on, all candle indices and ATR values refer to it
 
 MAX_SWING_AGE = 5 # max age of swing low/high
 MIN_SWING_DISTANCE_ATR = 0.5 # close must already be this far (in ATR) away from the swing: trend continuation, not trend start

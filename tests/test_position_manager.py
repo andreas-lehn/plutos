@@ -280,9 +280,9 @@ def test_trading_lock_window(index, locked):
     assert PositionManager.is_trading_locked(candle(index=index)) == locked
 
 
-def test_trading_locks_of_config_for_12s_candles():
-    assert config.CANDLE_SIZE == 12
-    assert CONFIG_TRADING_LOCKS == [(0, 75), (4600, 5100), (6525, 6900)]   # 17:00-17:15, 08:20-10:00, 14:45-16:00
+def test_trading_locks_of_config_for_36s_candles():
+    assert config.CANDLE_SIZE == 36
+    assert CONFIG_TRADING_LOCKS == [(0, 25), (1533, 1700), (2175, 2300)]   # 17:00-17:15, 08:20-10:00, 14:45-16:00
 
 
 def test_several_trading_locks(monkeypatch):
