@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from plutos.kairos import config
-from plutos.hephaistos.labeler import trade_results
+from plutos.hephaistos import config as hephaistos_config
+from plutos.hephaistos.labeler import is_target, label, trade_results
 
 
 SIZE = 12      # candle size in seconds
@@ -35,6 +36,7 @@ def fixed_config(monkeypatch):
     monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 100)   # trailing stop far away: off
     monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0)
     monkeypatch.setattr(config, 'TRADING_LOCKS', [LOCK])
+    monkeypatch.setattr(hephaistos_config, 'MIN_PROFIT_RISK_RATIO', 1.0)
 
 
 def test_long_stopped_out():
@@ -118,3 +120,43 @@ def test_candles_are_not_modified_by_position_manager():
         c.contracts, c.stop_loss, c.entry, c.exit = 7, 77, 'x', 'y'
     trade_results(candles)
     assert all((c.contracts, c.stop_loss, c.entry, c.exit) == (7, 77, 'x', 'y') for c in candles)
+
+
+@pytest.mark.parametrize('result, risk, target', [
+    (11,   10, True),
+    (10,   10, False),     # exactly the risk is not enough
+    (-11,  10, False),
+    (None, 10, False),     # trade not finished
+])
+def test_is_target(result, risk, target):
+    assert is_target(result, risk) is target
+
+
+def test_is_target_uses_the_configured_ratio(monkeypatch):
+    monkeypatch.setattr(hephaistos_config, 'MIN_PROFIT_RISK_RATIO', 2.0)
+    assert is_target(20, 10) is False
+    assert is_target(21, 10) is True
+
+
+@pytest.mark.parametrize('swing_low, target', [(116, False), (117, True)])
+def test_label_long(swing_low, target):
+    """ risk 10, entry at 106: the stop has to be trailed beyond 116 """
+    candles = [candle(0, swing_high_age=9),
+               candle(1, open=106, low=118, high=130, close=128, swing_low=swing_low),
+               candle(2, low=107, high=129, close=110),        # stopped out at the swing low
+               candle(3, swing_low_age=9, swing_high_age=9)]
+    label(candles)
+    assert candles[0].target_long is target
+    assert candles[0].target_short is False
+
+
+@pytest.mark.parametrize('swing_high, target', [(94, False), (93, True)])
+def test_label_short(swing_high, target):
+    """ risk 10, entry at 104: the stop has to be trailed below 94 """
+    candles = [candle(0, swing_low_age=9),
+               candle(1, open=104, low=80, high=92, close=82, swing_high=swing_high),
+               candle(2, low=81, high=103, close=100),         # stopped out at the swing high
+               candle(3, swing_low_age=9, swing_high_age=9)]
+    label(candles)
+    assert candles[0].target_short is target
+    assert candles[0].target_long is False

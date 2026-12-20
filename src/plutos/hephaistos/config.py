@@ -12,8 +12,7 @@ PROFIT       = 12 # profit to be achieved (in ticks)
 WINDOW_SIZE  = 5 # size of window in candles. Used by tripple barrier labeler and trade labeler
 LOOK_BACK    = 2
 LOOK_AHEAD   = 2 # amount of candles to look ahead
-TREND_FACTOR = 0.00004 #
-WIN_FACTOR   = 1.2 * TREND_FACTOR
+MIN_PROFIT_RISK_RATIO = 1.0 # an entry is a target, if its trade earns more than this multiple of its initial risk
 
 DATABENTO_DIR  = Path(os.environ.get('DATABENTO_DIR', '.'))
 
