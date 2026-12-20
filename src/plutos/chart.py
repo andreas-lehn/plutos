@@ -166,6 +166,11 @@ class Candle:
         return self._volumes
 
     @property
+    def delta(self) -> int:
+        """ order flow: volume of aggressive buyers minus volume of aggressive sellers """
+        return self._volumes.delta
+
+    @property
     def range(self) -> int:
         return self.high - self.low
 
@@ -200,7 +205,7 @@ class Candle:
             'volumes': [self._volumes[p] for p in range (self.low, self.high + 1)]
         }
 
-    FIELDNAMES = ['index', 'timestamp', 'open', 'low', 'average', 'high', 'close', 'volume', 'ema_slow', 'ema_fast', 'pivot_low', 'pivot_high', 'swing_low', 'swing_high',
+    FIELDNAMES = ['index', 'timestamp', 'open', 'low', 'average', 'high', 'close', 'volume', 'delta', 'ema_slow', 'ema_fast', 'pivot_low', 'pivot_high', 'swing_low', 'swing_high',
                   'poc', 'value_area_low', 'value_area_high', 'value_area_width']
 
     def to_filtered_dict(self, keys: Iterable[str]) -> dict:

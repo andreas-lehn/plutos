@@ -144,6 +144,21 @@ def test_pivot_filter():
     assert not filter.is_high
 
 
+def test_candle_delta_is_the_sum_of_its_samples():
+    """ the order flow delta of a candle adds up the deltas of its samples """
+    samples = []
+    for index, trades in ((16, [(100, 5, 5), (101, 2, -2)]), (17, [(101, 4, -4), (102, 3, 0)])):
+        sample = marketdata.make_sample('2026-10-15', index, 100, [])
+        for price, volume, delta in trades:
+            sample.volumes.add_trade(price, volume, delta)
+        samples.append(sample)
+    candle = Candle(size=4)
+    for sample in samples:
+        candle.append(sample)
+    assert (candle.volume, candle.delta) == (14, -1)
+    assert candle.to_filtered_dict(['volume', 'delta']) == {'volume': 14, 'delta': -1}
+
+
 def test_candle_to_dict(some_samples):
     candle = Candle(size=12)
     candle.append(some_samples[1])
