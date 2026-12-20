@@ -59,7 +59,7 @@ class Hephaistos:
     def simulate(file, num_candles: int = None): # pragma: no cover
         main_chart = Chart(kairos_config.CANDLE_SIZE)
         model = MarketModel()
-        model.charts.append(main_chart)
+        model.add_chart(main_chart)
         hephaistos = Hephaistos()
         main_chart.register_callback(hephaistos.on_candle)
         pos_man = PositionManager()
@@ -463,7 +463,7 @@ def prepare_cmd(source_dir: Path, out_dir: Path):  #pragma: no cover
     for path in source_dir.glob("*.dbn"):
         main_chart = Chart(candle_size=kairos_config.CANDLE_SIZE)
         model = MarketModel()
-        model.charts.append(main_chart)
+        model.add_chart(main_chart)
         features = FeatureGenerator()
         main_chart.register_callback(features.on_candle)
         model.simulate_file(path)

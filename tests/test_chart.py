@@ -362,28 +362,32 @@ def test_chart_with_one_candle_per_session():
     assert (chart[-1].low, chart[-1].high, chart[-1].volume) == (99, 105, 6)
 
 
-def test_market_model_session_chart():
+def test_market_model_poc_chart():
+    """ the poc chart knows the last hour only and is up to date when the other charts get their candle """
     model = MarketModel()
-    chart = Chart(candle_size=1)
-    model.charts.append(chart)
+    main_chart = Chart(candle_size=36)
+    model.add_chart(main_chart)
 
-    model.feed_history([
-        marketdata.make_sample('2026-10-14', 7, 80, [1]),
-        marketdata.make_sample('2026-10-15', 0, 99, [1, 2]),
-        marketdata.make_sample('2026-10-15', 5000, 105, [3]),
-    ])
-    assert len(chart) == 0      # history is for the session chart only
-    assert model.time == 0
+    last_hour = []
+    main_chart.register_callback(lambda candle, chart: last_hour.append((candle.index, model.poc_chart[-1].index, model.poc_chart[-1].poc)))
 
-    previous_sessions = []
-    chart.register_callback(lambda candle, chart: previous_sessions.append(model.session_chart[-1].high))
-    model.feed_with_samples([
-        marketdata.make_sample('2026-10-16', 0, 200, [4]),
-        marketdata.make_sample('2026-10-16', 82799, 210, [4]), # last second before trading stops
-    ])
-    assert len(chart) == 2
-    assert previous_sessions == [105, 105]      # known from the first to the last candle of the running session
-    assert [candle.low for candle in model.session_chart] == [80, 99]
+    # one sample at the end of each candle: high volume at 500 in candle 0, then low volume at 100
+    model.feed_with_samples(
+        marketdata.make_sample('2026-10-15', 36 * i + 35, 500 if i == 0 else 100, [1000 if i == 0 else 1])
+        for i in range(102))
+
+    assert len(main_chart) == 102
+    assert len(model.poc_chart) == 100
+    assert all(index == poc_index for index, poc_index, _ in last_hour)
+    assert [poc for _, _, poc in last_hour] == [500] * 100 + [100] * 2    # candle 0 drops out after one hour
+    assert main_chart[-1].poc == 500                                      # the main chart knows the whole session
+
+
+def test_candle_value_area_width():
+    candle = Candle()
+    assert candle.value_area_width is None
+    candle.value_area_low, candle.value_area_high = 100, 130
+    assert candle.value_area_width == 30
 
 
 def test_chart_poc_and_value_area_of_the_session():

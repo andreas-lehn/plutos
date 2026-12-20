@@ -14,7 +14,6 @@ from collections import deque
 from collections.abc import Iterable
 from pathlib import Path
 
-from . import cme
 from .sample import VolumeProfile, Sample
 
 
@@ -177,6 +176,11 @@ class Candle:
     @property
     def ema_spread(self) -> int:
         return self.ema_fast - self.ema_slow
+
+    @property
+    def value_area_width(self) -> int:
+        """ a narrow value area means a sideways market, None without a value area """
+        return self.value_area_high - self.value_area_low if self.value_area_high is not None else None
 
     def tangent(self, price: int, n: int = 1) -> int:
         return self.volumes.tangent(price, n) # pragma: no cover
@@ -466,26 +470,27 @@ class Chart():
 class MarketModel:
     """ MarketModell contains charts and feeds them
 
-    The session chart has one candle per session: session_chart[-1] is the previous session.
-    The running session is not in the chart until the next session begins.
+    The poc chart contains the candles of the last hour only. Therefore the point of control
+    and the value area of its latest candle poc_chart[-1] describe the last hour.
     """
+
+    POC_CANDLE_SIZE = 36    # seconds
+    POC_CANDLES = 100       # 100 candles of 36 s = 1 hour
 
     def __init__(self):
         self.charts = []
-        self.session_chart = Chart(candle_size=cme.SESSION_LENGTH)
+        self.poc_chart = Chart(candle_size=MarketModel.POC_CANDLE_SIZE, maxlen=MarketModel.POC_CANDLES)
         self.time = 0
+
+    def add_chart(self, chart: Chart):
+        self.charts.append(chart)
 
     def feed_with_samples(self, samples: Iterable[Sample]):
         for sample in samples:
             self.time += 1
-            self.session_chart.append(sample) # first, so that the previous session is known to all other charts
+            self.poc_chart.append(sample) # first, so that the last hour is up to date for all other charts
             for chart in self.charts:
                 chart.append(sample)
-
-    def feed_history(self, samples: Iterable[Sample]):
-        """ feeds samples of past sessions to the session chart only, all other charts remain unchanged """
-        for sample in samples:
-            self.session_chart.append(sample)
 
     @classmethod
     def default_model(cls):
@@ -499,10 +504,10 @@ class MarketModel:
         all charts are unlimited
         """
         model = cls()
-        model.charts.append(Chart(candle_size=12, maxlen=15))  #  3 min
-        model.charts.append(Chart(candle_size=36, maxlen=60))  # 36 min
-        model.charts.append(Chart(candle_size=60, maxlen=36))  # 36 min
-        model.charts.append(Chart(candle_size=720, maxlen=120))# 24 Std
+        model.add_chart(Chart(candle_size=12, maxlen=15))  #  3 min
+        model.add_chart(Chart(candle_size=36, maxlen=60))  # 36 min
+        model.add_chart(Chart(candle_size=60, maxlen=36))  # 36 min
+        model.add_chart(Chart(candle_size=720, maxlen=120))# 24 Std
         return model
 
     def simulate_file(self, file: str | Path, duration: int = 0): # pragma: no cover
@@ -531,7 +536,7 @@ def chart_cmd(file: Path, candle_size: int, num: int, volume_profile: bool): # p
     """ create a chart from market data """
     main_chart = Chart(candle_size=candle_size)
     model = MarketModel()
-    model.charts.append(main_chart)
+    model.add_chart(main_chart)
     model.simulate_file(file, num * candle_size)
 
     from . import marketdata

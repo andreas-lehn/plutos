@@ -113,7 +113,7 @@ def generate_chart(file: Path, candle_size: int) -> Chart:  # pragma: no cover
     """ generate a chart from a file with a given candle size """
     main_chart = Chart(candle_size=candle_size)
     model = MarketModel()
-    model.charts.append(main_chart)
+    model.add_chart(main_chart)
     model.simulate_file(file)
     return main_chart
 
