@@ -56,8 +56,20 @@ def show(chart_file: io.TextIOWrapper, start:int, num_candles: int):
             df_sticks[swing] = df_sticks[swing] / 4
             additional_plots.append(mpf.make_addplot(df_sticks[swing], type="scatter", marker=marker, color="grey", linewidths=0.5, panel=0))
 
+    next_panel = 2
     if 'contracts' in df_sticks.columns:
-        additional_plots.append(mpf.make_addplot(df_sticks['contracts'], type='bar', width=0.5, panel=2))
+        additional_plots.append(mpf.make_addplot(df_sticks['contracts'], type='bar', width=0.5, panel=next_panel))
+        next_panel += 1
+
+    # labeler: result of a trade entered at this candle (ticks, profit up, loss down)
+    results = [(c, color) for c, color in [('result_long', 'blue'), ('result_short', 'red')]
+               if c in df_sticks.columns and df_sticks[c].notna().any()]
+    for column, color in results:
+        additional_plots.append(mpf.make_addplot(df_sticks[column], type='bar', width=0.8, color=color, alpha=0.5,
+                                                 panel=next_panel, ylabel='result'))
+    if results:
+        zero = pd.Series(0, index=df_sticks.index)
+        additional_plots.append(mpf.make_addplot(zero, color='grey', width=0.5, panel=next_panel))
 
     if {'stop_loss', 'entry', 'exit', 'contracts'} <= set(df_sticks.columns):
         # the stop set at the end of candle n-1 is the one that is active during candle n

@@ -54,6 +54,8 @@ Alle Preis-Merkmale sind durch die ATR geteilt und in Handelsrichtung gedreht (p
 | `trail_replay.py CHART_DIR close\|extreme` | Nachziehen des Stops mit verschiedenen Mindestabständen nachspielen (Logik ist eine Kopie eines älteren Stands) |
 | `kairos_entries.py DBN OUT_CSV` | jeder mögliche Einstieg mit den Einstiegsbedingungen und dem Nachziehen des aktuellen Kairos; mit `run_with.py` z. B. verschiedene `TRAILING_STOP_ATR` vergleichen |
 | `early_stop.py DBN OUT_CSV` | jeder mögliche Einstieg zweimal: Kairos wie er ist und mit vollem Anfangsrisiko, bis der Kurs im Gewinn ist. Zeigt, ob der Trailing-Stop direkt nach dem Einstieg fälschlich ausstoppt |
+| `regressor.py DBN_DIR` | Classifier (Gewinn/Risiko > 1) gegen Regressoren, die das Verhältnis selbst schätzen: Netto-Ergebnis der am besten bewerteten Einstiege auf unbekannten Tagen. Rechnet mit den Features und Labels von `hephaistos prepare` |
+| `data_cost.py [START END]` | fragt bei Databento ab, was TBBO, Trades und 1-Sekunden-Kerzen für einen Zeitraum kosten; kauft und lädt nichts |
 
 ## Ergebnisse vom 18.12.2026 (44 Tage, Stand des PositionManager bei Commit be479b2)
 
@@ -71,3 +73,11 @@ Alle Preis-Merkmale sind durch die ATR geteilt und in Handelsrichtung gedreht (p
   ist der engere Trailing-Stop besser (1,5 ATR: 9,7 statt 9,2 netto/Einstieg). Gewählt: 1,5 ATR.
 - `early_stop.py`: Bei 9,5 % der Einstiege zieht der Trailing-Stop schon in der ersten Kerze nach (Anfangsrisiko > 1,5 ATR).
   Fälschlich ausgestoppt werden nur 0,16 %, im Ergebnis neutral. Bei kleinerem `TRAILING_STOP_ATR` erneut prüfen.
+
+## Ergebnisse vom 20.12.2026 (44 Tage, Label Gewinn/Risiko > 1, 13 Features)
+
+- `regressor.py`: Weder der Classifier noch ein Regressor findet mit den heutigen Features Einstiege mit Gewinn.
+  Bei den besten 5 % liegen alle Varianten zwischen −1,9 und −3,3 netto/Einstieg, ohne Modell sind es −3,5 (Long) und −2,7 (Short).
+- Das Verhältnis hat wenige große Ausreißer: Die besten 5 % der Einstiege bringen 53 % aller Gewinne.
+  Ein Regressor braucht deshalb eine Kappung oder den absoluten Fehler.
+- Wiederholen, sobald ein neues Feature einen Vorteil zeigt.
