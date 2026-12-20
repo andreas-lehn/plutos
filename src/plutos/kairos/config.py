@@ -8,6 +8,11 @@ MAX_SWING_AGE = 5 # max age of swing low/high
 MIN_SWING_DISTANCE_ATR = 0.5 # close must already be this far (in ATR) away from the swing: trend continuation, not trend start
 MAX_RISK_ATR = 2.0 # max distance (in ATR) of close to the initial stop loss: beyond, the trend has mostly run
 
+# position size: number of contracts = MAX_LOSS // (risk + FEE), at most MAX_CONTRACTS
+MAX_LOSS      = 160 # max loss per trade in ticks including fees: 80 $ for MNQ (0.50 $ per tick)
+FEE           = 4 # costs of a trade (round trip) per contract in ticks: 3.5 at Tradovate, rounded up to be conservative
+MAX_CONTRACTS = 10 # bigger orders sweep several price levels: median size at the best price is 4 contracts (MNQ, 2026-10-01)
+
 TRAILING_STOP_ATR         = 1.5 # trailing stop: follows the low (long) / high (short) at this distance (in ATR at entry)
 SWING_STOP_BUFFER_ATR     = 0.25 # trailed stop loss is placed this distance (in ATR at entry) beyond a new swing
 

@@ -89,12 +89,18 @@ class PositionManager:
             stop_loss = PositionManager.entry_stop_loss(candle.signal, candle, chart)
             if stop_loss is not None:
                 contracts = candle.signal * PositionManager.position_size(abs(candle.close - stop_loss))
-                self.enter(contracts, stop_loss, candle.atr)
+                if contracts:
+                    self.enter(contracts, stop_loss, candle.atr)
 
     @staticmethod
     def position_size(risk: int) -> int:
-        """ number of contracts for a trade with the given risk (distance to the initial stop loss in ticks) """
-        return 1
+        """ number of contracts, so that a stop out at the initial stop loss costs at most config.MAX_LOSS
+
+        risk is the distance to the initial stop loss in ticks. The fees count as loss, too.
+        Never more than config.MAX_CONTRACTS.
+        0 if already a single contract would lose more than config.MAX_LOSS: no entry.
+        """
+        return min(config.MAX_LOSS // (risk + config.FEE), config.MAX_CONTRACTS)
 
     @staticmethod
     def entry_stop_loss(contracts: int, candle: Candle, chart: Chart) -> int | None:

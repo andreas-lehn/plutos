@@ -12,6 +12,7 @@ from plutos.kairos.core import PositionManager
 
 SIZE = 12  # candle size in seconds
 CONFIG_TRADING_LOCKS = config.TRADING_LOCKS   # before the fixture replaces it
+position_size = PositionManager.position_size   # before the fixture replaces it
 
 
 def candle(low=100, high=110, close=105, swing_low=95, swing_high=115, signal=0,
@@ -46,6 +47,7 @@ def fixed_config(monkeypatch):
     monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 100)   # trailing stop far away: off, tests for it set it
     monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0)
     monkeypatch.setattr(config, 'TRADING_LOCKS', [(4600, 4800)])   # 08:20 - 09:00
+    monkeypatch.setattr(PositionManager, 'position_size', staticmethod(lambda risk: 1))   # tests for it restore it
 
 
 def test_stays_flat_without_signal(pm):
@@ -320,3 +322,44 @@ def test_entry_possible_after_lock(pm):
     c = candle(signal=1, index=4800)
     pm.on_candle(c, [c])
     assert (c.contracts, c.entry, c.locked) == (1, True, False)
+
+
+@pytest.fixture
+def sized(monkeypatch):
+    """ the real position size: max loss of 160 ticks including a fee of 4 ticks, at most 10 contracts """
+    monkeypatch.setattr(config, 'MAX_LOSS', 160)
+    monkeypatch.setattr(config, 'FEE', 4)
+    monkeypatch.setattr(config, 'MAX_CONTRACTS', 10)
+    monkeypatch.setattr(PositionManager, 'position_size', staticmethod(position_size))
+
+
+@pytest.mark.parametrize('risk, contracts', [
+    (1, 10), (12, 10),              # limited by MAX_CONTRACTS
+    (13, 9), (28, 5), (76, 2),      # limited by MAX_LOSS
+    (77, 1), (156, 1), (157, 0),    # 157 + fee is more than MAX_LOSS
+])
+def test_position_size(sized, risk, contracts):
+    assert PositionManager.position_size(risk) == contracts
+
+
+@pytest.mark.parametrize('signal, contracts, stop_loss', [(1, 6, 85), (-1, -6, 125)])
+def test_entry_with_several_contracts(pm, sized, signal, contracts, stop_loss):
+    c = feed(pm, candle(signal=signal, swing_low=85, swing_high=125))   # risk 20
+    assert (c.contracts, c.stop_loss, c.entry) == (contracts, stop_loss, True)
+
+
+def test_no_entry_if_one_contract_loses_more_than_max_loss(pm, sized):
+    c = feed(pm, candle(signal=1, low=250, high=260, close=252, swing_low=95, atr=100))   # risk 157
+    assert (c.contracts, c.stop_loss, c.entry) == (0, None, False)
+
+
+@pytest.mark.parametrize('contracts', [1, 5, -1, -5])
+def test_initial_stop_loss_does_not_depend_on_the_number_of_contracts(contracts):
+    c = candle()
+    assert PositionManager.entry_stop_loss(contracts, c, [c]) == (95 if contracts > 0 else 115)
+
+
+def test_stop_out_leaves_all_contracts(pm, sized):
+    assert abs(feed(pm, candle(signal=1)).contracts) > 1
+    c = feed(pm, candle(low=94))
+    assert (c.contracts, c.stop_loss, c.exit) == (0, None, True)

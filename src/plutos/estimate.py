@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import marketdata
 from .sim import STATISTICS_HEADER, statistics_row
+from .kairos.config import FEE
 
 
 def estimate_trades(chart: pd.DataFrame) -> pd.DataFrame:
@@ -53,9 +54,6 @@ def chart_label(file: Path) -> str:
         return str(marketdata.parse_path(file)['date'])
     except ValueError:
         return Path(file).stem
-
-
-FEE = 4 # costs of a trade (round trip) per contract in ticks: 3.5 at Tradovate, rounded up to be conservative
 
 
 @click.command('estimate')
