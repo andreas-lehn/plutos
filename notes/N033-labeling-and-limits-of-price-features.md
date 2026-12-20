@@ -17,16 +17,6 @@ arbeiteten wir sehr stark am Labeling:
 Wir haben jetzt ein Label, das genau das beschreibt, was Kairos braucht:
 Es nutzt das Chance-Risiko-Verhältnis, um aussichtsreiche Trends zu kennzeichnen.
 
-Die bittere Erkenntnis:
-In den Kursbewegungen alleine fanden wir keine verwertbaren Informationen,
-auf deren Basis ein Gradient-Boosting-Modell aussichtsreiche Trends oder Trendfortsetzungen
-mit der erforderlichen Präzision vorhersagen könnte.
-
-Daraus folgt eine neue Richtung:
-Statt weiterer Merkmale pro Kerze suchen wir eine übergeordnete Marktstruktur auf Basis der Volumenprofile.
-Das entspricht dann sehr viel besser Ferdinands erfolgreicher Handelsstrategie,
-siehe [N013](N013-ferdinands-strategie.md).
-
 
 Das optimale Label
 -------------------
@@ -64,6 +54,45 @@ weil das Modell eine Abkürzung lernen kann, statt gute Trades zu erkennen:
 Das Verhältnis von Gewinn zu Risiko hat beide Schwächen nicht.
 
 
+Ergebnis auf den Testtagen
+----------------------------
+
+`plutos estimate` liefert auf den 6 Testtagen folgende Ergebnisse:
+
+    chart         trades    wins  losses  win_rate  ticks  total    fee  p_factor  max_win  max_loss
+    2026-09-15         2       1       1     50.00     -9     -9      8    0.4375        7       -16
+    2026-09-23         2       1       1     50.00      1      1      8    1.1250        9        -8
+    2026-10-01         2       1       1     50.00     65     65      8    1.6842      160       -95
+    2026-10-09         2       1       1     50.00     33     33      8    2.3750       57       -24
+    2026-10-19         4       1       3     25.00   -131   -131     16    0.3177       61       -86
+    2026-10-27         1       1       0    100.00     42     42      4    0.0000       42         0
+    total             13       6       7     46.15      1      1     52    1.0030      160       -95
+
+Die Auswertung erfolgte auf 36s-Kerzen mit einem Threshold für die Wahrscheinlichkeit von 0,24 für Long und Short.
+Die Schwelle ist so gewählt, dass die Precision möglichst hoch ist und trotzdem noch Trades zustande kommen.
+
+Vor Gebühren ist das Ergebnis ausgeglichen, netto sind es -51 Ticks oder -8,5 Ticks pro Tag.
+Die Win Rate von 46 % reicht nicht aus, weil die Verluste im Verhältnis zu den Gewinnen zu groß sind.
+
+Getrennt nach Seiten ergibt sich folgendes Bild (netto):
+
+|                  | Schwelle 0,24         |
+|------------------|-----------------------|
+| Trades           | 13                    |
+| Win Rate         | 46 %                  |
+| Ergebnis pro Tag | -8,5 Ticks            |
+| davon Long       | +256 Ticks (6 Trades) |
+| davon Short      | -307 Ticks (7 Trades) |
+
+Long verdient Geld, Short verliert es wieder.
+Ein Beleg ist das aber nicht:
+
+ * 13 Trades sind viel zu wenige.
+   Ein einzelner Trade (+160 Ticks brutto) prägt das Long-Ergebnis.
+ * Die Testtage haben wir bei der Wahl der Schwelle schon gesehen.
+   Ein unabhängiges Ergebnis liefern erst neue Tage.
+
+
 Zwei Fehler, die frühere Ergebnisse ungültig machen
 -----------------------------------------------------
 
@@ -85,16 +114,17 @@ Nicht betroffen sind die Auswertungen aller möglichen Einstiege, denn sie komme
 Was das Modell leisten müsste
 -------------------------------
 
-Steigt Kairos ohne Modell bei jeder Gelegenheit ein, sieht es so aus (44 Tage, 12-Sekunden-Kerzen):
+Steigt Kairos ohne Modell bei jeder Gelegenheit ein, sieht es so aus (44 Tage):
 
-| Kennzahl                     | Wert             |
-|------------------------------|------------------|
-| Win Rate                     | 29 %             |
-| durchschnittlicher Gewinn    | 43,9 Ticks       |
-| durchschnittlicher Verlust   | -16,7 Ticks      |
-| Win Rate zur Deckung der Gebühren (4 Ticks) | 34,1 % |
+| Kennzahl                                    | 12-s-Kerzen | 36-s-Kerzen |
+|---------------------------------------------|-------------|-------------|
+| mögliche Einstiege pro Tag                  | 3359        | 1164        |
+| Win Rate                                    | 29,0 %      | 28,4 %      |
+| durchschnittlicher Gewinn                   | 44,0 Ticks  | 74,7 Ticks  |
+| durchschnittlicher Verlust                  | -16,7 Ticks | -30,0 Ticks |
+| Win Rate zur Deckung der Gebühren (4 Ticks) | 34,1 %      | 32,4 %      |
 
-Es fehlen also nur etwa 5 Prozentpunkte bis zur Gewinnschwelle.
+Es fehlen also nur etwa 4 bis 5 Prozentpunkte bis zur Gewinnschwelle.
 Nötig ist kein perfektes Modell, sondern ein kleiner, aber verlässlicher Vorteil.
 
 
@@ -108,13 +138,15 @@ Gemessen wurde immer auf Tagen, die das Modell nicht kannte.
 | Versuch                                                          | AUC             |
 |------------------------------------------------------------------|-----------------|
 | 13 Features von Hephaistos, 12 s                                 | 0,517 / 0,516 (Long / Short) |
+| 13 Features von Hephaistos, 36 s                                 | 0,489 / 0,518 (Long / Short) |
 | 68 Features aus Kurs und Volumen über 1 Minute bis 2 Stunden, 12 s | 0,505         |
 | dieselben auf 36-s-Kerzen                                        | 0,510           |
 | dieselben auf 60-s-Kerzen                                        | 0,501           |
 | dieselben auf 180-s-Kerzen                                       | 0,530 (Kontrolle mit sinnlosen Labels: bis 0,541) |
 | Einstieg auf 12 s, Stop-Loss aus 24 s bis 120 s                  | 0,480 bis 0,509 |
 
- * Das Modell mit den 13 Features liefert kein einziges Signal über der Schwelle von 0,40.
+ * Das Modell mit den 13 Features liefert auf 12 s kein einziges Signal über der bisherigen Schwelle von 0,40.
+   Für das neue Label ist diese Schwelle zu hoch, denn nur etwa 17 % der möglichen Einstiege erfüllen es.
  * Ein Regressor, der das Verhältnis von Gewinn zu Risiko schätzt, ist nicht besser als der Classifier.
  * Auch Orderflow und Volumenprofil haben als Merkmale pro Kerze keinen Vorteil gebracht.
    Sie ändern die Win Rate, aber nicht das mittlere Ergebnis pro Trade.
@@ -138,10 +170,25 @@ Wie weit diese Aussage reicht:
    Auf 180 Sekunden reichen die Daten für ein Urteil nicht aus.
  * Sie ist ein starkes Indiz, aber kein Beweis.
    Ein sehr kleiner Vorteil könnte unentdeckt geblieben sein.
+ * Das Long-Modell auf 36 s ist ein schwacher Hinweis auf einen solchen Vorteil.
+   Wir prüfen es unverändert auf neuen Tagen.
+
+Die bittere Erkenntnis ist also:
+In den Kursbewegungen alleine fanden wir keine verwertbaren Informationen,
+auf deren Basis ein Gradient-Boosting-Modell aussichtsreiche Trends oder Trendfortsetzungen
+mit der erforderlichen Präzision vorhersagen könnte.
+
+Statt weiterer Merkmale pro Kerze suchen wir eine übergeordnete Marktstruktur auf Basis der Volumenprofile.
+Das entspricht dann sehr viel besser Ferdinands erfolgreicher Handelsstrategie,
+siehe [N013](N013-ferdinands-strategie.md).
 
 
 Wie es weitergeht
 -------------------
+
+Aus der Erkenntnis, dass in den Kursdaten zu wenig Information steckt,
+um mit einer ausreichenden Präzision profitable Trends vorherzusagen,
+folgt eine neue Richtung:
 
 Volumenprofile zeigen, wo tatsächlich gehandelt wurde und wo starkes Interesse am Markt besteht.
 Daraus wollen wir eine übergeordnete Marktstruktur ableiten:
