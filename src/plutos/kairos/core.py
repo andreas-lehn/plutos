@@ -29,7 +29,7 @@ class PositionManager:
     FIELDNAMES = ['contracts', 'stop_loss', 'entry', 'exit', 'locked']
 
     def __init__(self):
-        self.contracts: int = 0         # > 0 = long, < 0 = short, 0 = flat (today always 1 contract)
+        self.contracts: int = 0         # > 0 = long, < 0 = short, 0 = flat
         self.stop_loss: int = None      # absolute stop loss price in ticks
         self.trailing_distance: int = 0 # distance of the trailing stop to low (long) / high (short)
         self.swing_buffer: int = 0      # distance of a trailed stop loss beyond a new swing
@@ -88,7 +88,13 @@ class PositionManager:
         if candle.signal:
             stop_loss = PositionManager.entry_stop_loss(candle.signal, candle, chart)
             if stop_loss is not None:
-                self.enter(candle.signal, stop_loss, candle.atr)
+                contracts = candle.signal * PositionManager.position_size(abs(candle.close - stop_loss))
+                self.enter(contracts, stop_loss, candle.atr)
+
+    @staticmethod
+    def position_size(risk: int) -> int:
+        """ number of contracts for a trade with the given risk (distance to the initial stop loss in ticks) """
+        return 1
 
     @staticmethod
     def entry_stop_loss(contracts: int, candle: Candle, chart: Chart) -> int | None:
@@ -108,7 +114,8 @@ class PositionManager:
         if age > config.MAX_SWING_AGE or distance < config.MIN_SWING_DISTANCE_ATR * candle.atr:
             return None
         stop_loss = PositionManager.initial_stop_loss(contracts, candle, chart)
-        if not 0 < (candle.close - stop_loss) * contracts <= config.MAX_RISK_ATR * candle.atr:
+        risk = candle.close - stop_loss if contracts > 0 else stop_loss - candle.close
+        if not 0 < risk <= config.MAX_RISK_ATR * candle.atr:
             return None
         return stop_loss
 
