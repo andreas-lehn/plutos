@@ -95,7 +95,7 @@ def test_price_distances_are_in_units_of_the_current_atr(monkeypatch):
     single, double = features(1), features(2)
     assert len(single) > 0
     for s, d in zip(single, double):
-        for name in ('close', 'ema_slow', 'swing_low', 'swing_high', 'average_1', 'a_average'):
+        for name in ('close', 'ema_slow', 'pivot_low', 'pivot_high', 'average_1', 'a_average'):
             assert d[name] == pytest.approx(s[name]), name
         assert d['atr'] > 1.9 * s['atr']
     assert any(s['a_average'] != 0 for s in single)

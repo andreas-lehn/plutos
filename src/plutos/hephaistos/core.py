@@ -125,11 +125,11 @@ class FeatureGenerator:
         data['ema_slow']   = (ema_slow - average) / atr
         #data['ema_spread'] = candle.ema_spread / candle.ema_slow
         
-        data['swing_low']     = (candle.pivot_low - average) / atr   # feature name kept for compatibility with trained models
+        data['pivot_low']     = (candle.pivot_low - average) / atr    # pivot (average) instead of swing (low): less noise
         #data['swing_low_age'] = candle.swing_low_age
         #data['swing_low_dt']  = candle.swing_low_dt
         
-        data['swing_high']     = (candle.pivot_high - average) / atr  # feature name kept for compatibility with trained models
+        data['pivot_high']     = (candle.pivot_high - average) / atr  # pivot (average) instead of swing (high): less noise
         #data['swing_high_age'] = candle.swing_high_age
         #data['swing_high_dt']  = candle.swing_high_dt
 
@@ -219,8 +219,8 @@ class FeatureGenerator:
        'close',
        'atr', #'range', 'delta',
        'ema_slow', #'ema_spread',
-       'swing_low', #'swing_low_age', 'swing_low_dt',
-       'swing_high', #'swing_high_age', 'swing_high_dt',
+       'pivot_low', #'swing_low_age', 'swing_low_dt',
+       'pivot_high', #'swing_high_age', 'swing_high_dt',
        #'close_to_swing_low', 'close_to_swing_high', 'high_to_swing_high', 'low_to_swing_low',
        'average_1', #'high_1', 'close_1', 'ema_fast_1',
        #'ema_slow_1', 'ema_spread_1', 
