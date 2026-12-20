@@ -55,6 +55,7 @@ Alle Preis-Merkmale sind durch die ATR geteilt und in Handelsrichtung gedreht (p
 | `kairos_entries.py DBN OUT_CSV` | jeder mögliche Einstieg mit den Einstiegsbedingungen und dem Nachziehen des aktuellen Kairos; mit `run_with.py` z. B. verschiedene `TRAILING_STOP_ATR` vergleichen |
 | `early_stop.py DBN OUT_CSV` | jeder mögliche Einstieg zweimal: Kairos wie er ist und mit vollem Anfangsrisiko, bis der Kurs im Gewinn ist. Zeigt, ob der Trailing-Stop direkt nach dem Einstieg fälschlich ausstoppt |
 | `regressor.py DBN_DIR` | Classifier (Gewinn/Risiko > 1) gegen Regressoren, die das Verhältnis selbst schätzen: Netto-Ergebnis der am besten bewerteten Einstiege auf unbekannten Tagen. Rechnet mit den Features und Labels von `hephaistos prepare` |
+| `data_cost.py [START END]` | fragt bei Databento ab, was TBBO, Trades und 1-Sekunden-Kerzen für einen Zeitraum kosten; kauft und lädt nichts |
 
 ## Ergebnisse vom 18.12.2026 (44 Tage, Stand des PositionManager bei Commit be479b2)
 
