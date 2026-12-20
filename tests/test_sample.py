@@ -303,3 +303,33 @@ def test_volume_profile_copy(some_samples):
     # ckeck that volumes are independant
     c[c.low] += 5
     assert c[c.low] != s1[c.low]
+
+
+def test_VolumeProfile_poc():
+    assert VolumeProfile.make(100, [1, 5, 9, 5, 1]).poc == 102
+    assert VolumeProfile().poc is None
+
+
+def test_VolumeProfile_poc_is_closest_to_average_if_volumes_are_equal():
+    assert VolumeProfile.make(100, [9, 1, 1, 9, 5]).poc == 103   # average is 102
+
+
+def test_VolumeProfile_value_area_grows_to_the_side_with_more_volume():
+    # price:                      100 101 102 103 104 105 106
+    profile = VolumeProfile.make(100, [5, 10, 30, 20, 15, 12, 8])   # volume 100
+    assert profile.value_area(0.3) == (102, 102)    # 30: only the poc
+    assert profile.value_area(0.5) == (102, 103)    # 50
+    assert profile.value_area()    == (102, 105)    # 77 (65 are not enough)
+    assert profile.value_area(1.0) == (100, 106)
+
+
+def test_VolumeProfile_value_area_grows_to_both_sides_if_volumes_are_equal():
+    assert VolumeProfile.make(100, [1, 5, 9, 5, 1]).value_area(0.5) == (101, 103)
+
+
+def test_VolumeProfile_value_area_bridges_prices_without_volume():
+    assert VolumeProfile.make(100, [4, 0, 0, 10]).value_area(1.0) == (100, 103)
+
+
+def test_VolumeProfile_value_area_of_empty_profile():
+    assert VolumeProfile().value_area() is None

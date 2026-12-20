@@ -44,6 +44,38 @@ class VolumeProfile():
     def volume(self):
         return self._volume
 
+    @property
+    def poc(self) -> int | None:
+        """ point of control: the price with the highest volume, None if the profile is empty
+
+        If several prices have the same volume, the one closest to the average price wins.
+        """
+        if self.volume == 0:
+            return None
+        return max(self, key=lambda item: (item[1], -abs(item[0] - self.average)))[0]
+
+    def value_area(self, share: float = 0.7) -> tuple[int, int] | None:
+        """ lowest and highest price of the value area, None if the profile is empty
+
+        The value area is the price range around the point of control (poc) in which
+        the given share of the volume was traded. It starts at the poc and grows price by price
+        to the side with the higher volume, to both sides if the volumes are equal.
+        """
+        if self.volume == 0:
+            return None
+        low = high = self.poc
+        volume = self[low]
+        while volume < share * self.volume:
+            below = self[low - 1] if low > self.low else -1     # -1: end of the profile
+            above = self[high + 1] if high < self.high else -1
+            if below >= above:
+                low -= 1
+                volume += below
+            if above >= below:
+                high += 1
+                volume += above
+        return low, high
+
     def convolute(self, n: int):
         """ convolutes the profile in range [-n .. n] """
         result = VolumeProfile()
