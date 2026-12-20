@@ -35,14 +35,14 @@ def download_trades(symbol: str, start: str, end: str): # pragma: no cover
         DATABENTO_API_KEY environment variable must contain the databento API key
 
     Return:
-        Data records with trades
+        Data records with trades, each with the best bid and offer before the trade (TBBO)
 
     """
     client = db.Historical()  # DATABENTO_API_KEY will be used as default, if none is specified.
     return client.timeseries.get_range(
         dataset="GLBX.MDP3",  # CME Globex Datensatz
         symbols=symbol,
-        schema="trades",  # 'trades' lädt die reinen ausgeführten Ticks (vollständige Trades)
+        schema="tbbo",  # each trade together with the best bid and offer immediately before it
         start=start,
         end=end,
     )
@@ -276,7 +276,7 @@ def download_session(product_code: str, date: datetime): #pragma: no cover
         download_start = datetime.fromtimestamp(data.metadata.start // 10**9, timezone.utc)
         download_end = datetime.fromtimestamp(data.metadata.end // 10**9, timezone.utc)
         click.echo(f"downloaded records for intervall [{download_start.isoformat()}, {download_end.isoformat()}]")
-        filename = f"{symbol}_{end_date.date().isoformat()}_trades.dbn"
+        filename = f"{symbol}_{end_date.date().isoformat()}_tbbo.dbn"
         data.to_file(filename)
         click.echo(f"{data.nbytes} bytes written to {filename}")
     else:

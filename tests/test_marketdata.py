@@ -159,4 +159,4 @@ def test_download_session(monkeypatch, tmp_path):
     assert result.exception is None
     # 17:00 in Chicago is 22:00 UTC in summer
     assert requests == [('MNQZ6', '2026-09-30T22:00:00+00:00', '2026-10-01T22:00:00+00:00')]
-    assert (tmp_path / 'MNQZ6_2026-10-01_trades.dbn').exists()
+    assert (tmp_path / 'MNQZ6_2026-10-01_tbbo.dbn').exists()
