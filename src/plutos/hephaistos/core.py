@@ -155,7 +155,7 @@ class FeatureGenerator:
         #data['ema_slow_1']   = relative_change(ema_slow, ema_slow_1)   # redundant: proportional to ema_slow
         #data['ema_spread_1'] = relative_change(ema_spread, ema_spread_1)
         data['volume_1']     = relative_change(volume, volume_1)
-        data['impulse']      = abs(average - average_1) / atr
+        #data['impulse']      = abs(average - average_1) / atr   # redundant: absolute value of average_1
   
         candle_2 = chart[-3]
         low_2 = candle_2.low
@@ -224,7 +224,7 @@ class FeatureGenerator:
        #'close_to_swing_low', 'close_to_swing_high', 'high_to_swing_high', 'low_to_swing_low',
        'average_1', #'high_1', 'close_1', 'ema_fast_1',
        #'ema_slow_1', 'ema_spread_1', 
-       'volume_1', 'impulse',
+       'volume_1', #'impulse',
        #'low_2', 'average_2', 'high_2', 'ema_fast_2', 'ema_slow_2', 'ema_spread_2', 'volume_2',
        #'a_low', 
        'a_average', #'a_high', 'a_ema_fast', 
