@@ -170,7 +170,8 @@ class Candle:
         return self.high - self.low
 
     @property
-    def delta(self) -> int:
+    def body(self) -> int:
+        """ price change of the candle body: close - open """
         return self.close - self.open
 
     @property

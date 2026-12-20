@@ -47,7 +47,7 @@ def test_candle(some_samples):
     assert candle.volume == 15
     assert candle.volumes[99]  == 1
     assert candle.volumes[100] == 4
-    assert candle.delta == some_samples[1].volumes.average - s0.average
+    assert candle.body == some_samples[1].volumes.average - s0.average
     assert candle.timestamp == some_samples[1].timestamp
 
     candle.append(some_samples[2])
