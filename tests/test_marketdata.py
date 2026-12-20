@@ -1,11 +1,14 @@
 from pathlib import Path
 from datetime import date, datetime
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import math
 import pandas as pd
 import databento as db
 import pytest
+
+from click.testing import CliRunner
 
 from plutos import marketdata
 
@@ -130,3 +133,30 @@ def test_make_sample():
     assert sample.volumes[100] == 1
     assert sample.volumes[101] == 2
     assert sample.volumes[102] == 3
+
+
+def test_download_session(monkeypatch, tmp_path):
+    """ the download asks for the complete session of the contract which is active at that date """
+
+    class FakeData:
+        nbytes = 0
+        metadata = SimpleNamespace(start=0, end=0)
+
+        def to_file(self, filename):
+            Path(filename).touch()
+
+    requests = []
+
+    def fake_download(*args):
+        requests.append(args)
+        return FakeData()
+
+    monkeypatch.setattr(marketdata, 'download_trades', fake_download)
+    monkeypatch.chdir(tmp_path)
+
+    result = CliRunner().invoke(marketdata.download_session, ['2026-10-01'])
+
+    assert result.exception is None
+    # 17:00 in Chicago is 22:00 UTC in summer
+    assert requests == [('MNQZ6', '2026-09-30T22:00:00+00:00', '2026-10-01T22:00:00+00:00')]
+    assert (tmp_path / 'MNQZ6_2026-10-01_trades.dbn').exists()

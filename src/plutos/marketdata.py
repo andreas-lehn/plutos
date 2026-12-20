@@ -268,8 +268,8 @@ def info(file: Path): # pragma: no cover
 def download_session(product_code: str, date: datetime): #pragma: no cover
     """ download trades of a CME session from databento """
 
-    start_date, end_date = CME_session(date)
-    symbol = active_symbol(product_code, end_date.date())
+    start_date, end_date = cme.session(date)
+    symbol = cme.active_symbol(product_code, end_date.date())
     click.echo(f"loading trades of {symbol} for intervall [{start_date.isoformat()}, {end_date.isoformat()}]")
     data = download_trades(symbol, start_date.isoformat(), end_date.isoformat())
     if data:
