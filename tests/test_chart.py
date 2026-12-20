@@ -369,7 +369,7 @@ def test_market_model_poc_chart():
     model.add_chart(main_chart)
 
     last_hour = []
-    main_chart.register_callback(lambda candle, chart: last_hour.append((candle.index, model.poc_chart[-1].index, model.poc_chart[-1].poc)))
+    main_chart.register_callback(lambda candle, chart: last_hour.append((candle.index, model.poc_chart[-1].index, candle.poc)))
 
     # one sample at the end of each candle: high volume at 500 in candle 0, then low volume at 100
     model.feed_with_samples(
@@ -380,7 +380,18 @@ def test_market_model_poc_chart():
     assert len(model.poc_chart) == 100
     assert all(index == poc_index for index, poc_index, _ in last_hour)
     assert [poc for _, _, poc in last_hour] == [500] * 100 + [100] * 2    # candle 0 drops out after one hour
-    assert main_chart[-1].poc == 500                                      # the main chart knows the whole session
+    assert (main_chart[-1].value_area_low, main_chart[-1].value_area_width) == (100, 0)
+    assert main_chart.volumes.poc == 500                                  # the main chart still contains the whole session
+
+
+def test_chart_smaller_than_the_candles_of_the_poc_chart():
+    """ without a finished candle of the poc chart there is neither a poc nor a value area """
+    model = MarketModel()
+    chart = Chart(candle_size=12)
+    model.add_chart(chart)
+    model.feed_with_samples(marketdata.make_sample('2026-10-15', i, 100, [1]) for i in range(48))
+    assert [candle.poc for candle in chart] == [None, None, 100, 100]
+    assert [candle.value_area_width for candle in chart] == [None, None, 0, 0]
 
 
 def test_candle_value_area_width():
