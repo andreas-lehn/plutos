@@ -112,13 +112,13 @@ def show(chart_file: io.TextIOWrapper, start:int, num_candles: int):
         if df_sticks["trade"].notna().any():
             additional_plots.append(mpf.make_addplot(df_sticks["trade"].values, type="scatter", marker="o", color="red", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
         
-    if 'signal' in df_sticks.columns:
-        df_sticks["s_long"]  = np.where(df_sticks["signal"] > 0, df_sticks["Low"] - 4, np.nan)
+    if 'signal_long' in df_sticks.columns:
+        df_sticks["s_long"]  = np.where(df_sticks["signal_long"], df_sticks["Low"] - 4, np.nan)
         if df_sticks["s_long"].notna().any():
             additional_plots.append(mpf.make_addplot(df_sticks["s_long"].values, type="scatter", marker="^", color="white", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
 
-    if 'signal' in df_sticks.columns:
-        df_sticks["s_short"] = np.where(df_sticks["signal"] < 0, df_sticks["High"] + 4, np.nan)
+    if 'signal_short' in df_sticks.columns:
+        df_sticks["s_short"] = np.where(df_sticks["signal_short"], df_sticks["High"] + 4, np.nan)
         if df_sticks["s_short"].notna().any():
             additional_plots.append(mpf.make_addplot(df_sticks["s_short"], type="scatter", marker="v", color="black", edgecolors="black", linewidths=0.5, markersize=4*markersize, panel=0))
 

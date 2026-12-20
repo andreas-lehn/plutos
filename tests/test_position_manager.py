@@ -17,12 +17,15 @@ position_size = PositionManager.position_size   # before the fixture replaces it
 
 def candle(low=100, high=110, close=105, swing_low=95, swing_high=115, signal=0,
            index=5700, swing_low_age=2, swing_high_age=2, atr=10, value_area_width=200):
-    """ a minimal candle with only the attributes the position manager reads """
+    """ a minimal candle with only the attributes the position manager reads
+
+    signal: 1 = long, -1 = short, 0 = none, 'both' = long and short
+    """
     return SimpleNamespace(
         low=low, high=high, close=close,
         swing_low=swing_low, swing_high=swing_high,
         swing_low_age=swing_low_age, swing_high_age=swing_high_age,
-        signal=signal,
+        signal_long=signal in (1, 'both'), signal_short=signal in (-1, 'both'),
         index=index, size=SIZE, atr=atr, value_area_width=value_area_width,
     )
 
@@ -381,3 +384,18 @@ def test_open_position_goes_on_in_a_sideways_market(pm):
 def test_time_lock_is_not_sideways(pm):
     c = feed(pm, candle(signal=1, index=4600))
     assert (c.sideways, c.locked, c.entry) == (False, True, False)
+
+
+@pytest.mark.parametrize('swing_low_age, swing_high_age, contracts', [
+    (2, 9,  1),     # only long is possible: the swing high is too old
+    (9, 2, -1),     # only short is possible
+    (2, 2,  0),     # both are possible: direction is not clear
+    (9, 9,  0),     # none is possible
+])
+def test_both_signals(pm, swing_low_age, swing_high_age, contracts):
+    c = feed(pm, candle(signal='both', swing_low_age=swing_low_age, swing_high_age=swing_high_age))
+    assert (c.contracts, c.entry) == (contracts, contracts != 0)
+
+
+def test_signal_for_the_impossible_side(pm):
+    assert feed(pm, candle(signal=-1, swing_high_age=9)).contracts == 0    # long would be possible, but is not signalled

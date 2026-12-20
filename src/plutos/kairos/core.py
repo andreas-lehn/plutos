@@ -94,14 +94,17 @@ class PositionManager:
     def try_entry(self, candle: Candle, chart: Chart):
         """ enter a position if the candle carries a signal and an entry is possible (see entry_stop_loss)
 
-        candle.signal is given by the signal source (e.g. hephaistos): 1 = long, -1 = short, 0 = none.
+        candle.signal_long and candle.signal_short are given by the signal source (e.g. hephaistos).
+        No entry if long and short are both signalled and possible: the direction is not clear.
         """
-        if candle.signal:
-            stop_loss = PositionManager.entry_stop_loss(candle.signal, candle, chart)
-            if stop_loss is not None:
-                contracts = candle.signal * PositionManager.position_size(abs(candle.close - stop_loss))
-                if contracts:
-                    self.enter(contracts, stop_loss, candle.atr)
+        stop_long  = PositionManager.entry_stop_loss( 1, candle, chart) if candle.signal_long  else None
+        stop_short = PositionManager.entry_stop_loss(-1, candle, chart) if candle.signal_short else None
+        if (stop_long is None) == (stop_short is None):
+            return
+        side, stop_loss = (1, stop_long) if stop_long is not None else (-1, stop_short)
+        contracts = side * PositionManager.position_size(abs(candle.close - stop_loss))
+        if contracts:
+            self.enter(contracts, stop_loss, candle.atr)
 
     @staticmethod
     def position_size(risk: int) -> int:

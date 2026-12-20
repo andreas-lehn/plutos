@@ -9,6 +9,7 @@ from plutos.hephaistos.core import FeatureGenerator, Hephaistos
 from plutos.chart import Chart
 from plutos import marketdata
 from pathlib import Path
+from types import SimpleNamespace
 import pytest
 
 
@@ -22,18 +23,27 @@ def test_data_path():
         FeatureGenerator.data_path(incorrect, dir)
 
 
-@pytest.mark.parametrize('p_long, p_short, signal', [
-    (0.0,  0.0,   0),
-    (0.4,  0.0,   1),     # threshold reached
-    (0.39, 0.0,   0),
-    (0.0,  0.4,  -1),
-    (0.5,  0.5,   0),     # conflict: no signal at all
-    (0.41, 0.46,  0),     # candle 4676 on 2026-10-01
+@pytest.mark.parametrize('p_long, p_short, threshold, signal_long, signal_short', [
+    (0.0,  0.0,  0.4, False, False),
+    (0.4,  0.0,  0.4, True,  False),     # threshold reached
+    (0.39, 0.0,  0.4, False, False),
+    (0.0,  0.4,  0.4, False, True),
+    (0.5,  0.5,  0.4, True,  True),      # the position manager decides what to do
+    (0.0,  0.0,  0.0, True,  True),      # threshold 0: always a signal, the model has no influence
 ])
-def test_signal(monkeypatch, p_long, p_short, signal):
-    monkeypatch.setattr(config, 'P_THRESHOLD_LONG', 0.4)
-    monkeypatch.setattr(config, 'P_THRESHOLD_SHORT', 0.4)
-    assert Hephaistos.signal(p_long, p_short) == signal
+def test_signals(monkeypatch, p_long, p_short, threshold, signal_long, signal_short):
+    monkeypatch.setattr(config, 'P_THRESHOLD_LONG', threshold)
+    monkeypatch.setattr(config, 'P_THRESHOLD_SHORT', threshold)
+    monkeypatch.setattr(core, 'load_models', lambda: (model(p_short), model(p_long)))
+    monkeypatch.setattr(FeatureGenerator, 'feature_set', lambda candle, chart: {})
+    candle = SimpleNamespace(index=1000, size=36)
+    Hephaistos().on_candle(candle, None)
+    assert (candle.signal_long, candle.signal_short) == (signal_long, signal_short)
+
+
+def model(p: float):
+    """ a model which always predicts p """
+    return SimpleNamespace(predict_proba=lambda df: [[1 - p, p]])
 
 
 def test_models_are_assigned_to_their_side(monkeypatch):

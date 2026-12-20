@@ -24,7 +24,7 @@ from ..kairos.core import PositionManager
 
 class Hephaistos:
 
-    FIELDNAMES = ['p_short', 'p_long', 'signal']
+    FIELDNAMES = ['p_short', 'p_long', 'signal_short', 'signal_long']
 
     def __init__(self):
         self.model_short, self.model_long = load_models()
@@ -41,20 +41,9 @@ class Hephaistos:
 
         candle.p_short = p_short
         candle.p_long  = p_long
-        candle.signal  = Hephaistos.signal(p_long, p_short)
-
-    @staticmethod
-    def signal(p_long: float, p_short: float) -> int:
-        """ the signal for the position manager: 1 = long, -1 = short, 0 = none
-
-        No signal at all if long and short are both above their thresholds:
-        the model contradicts itself.
-        """
-        signal_long  = p_long  >= config.P_THRESHOLD_LONG
-        signal_short = p_short >= config.P_THRESHOLD_SHORT
-        if signal_long == signal_short:
-            return 0
-        return 1 if signal_long else -1
+        # both signals are independent of each other, with a threshold of 0 there is always a signal
+        candle.signal_short = bool(p_short >= config.P_THRESHOLD_SHORT)
+        candle.signal_long  = bool(p_long  >= config.P_THRESHOLD_LONG)
 
     def simulate(file, num_candles: int = None): # pragma: no cover
         main_chart = Chart(kairos_config.CANDLE_SIZE)
