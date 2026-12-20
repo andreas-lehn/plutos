@@ -151,7 +151,7 @@ class FeatureGenerator:
         #data['high_1']       = relative_change(high, high_1)
         #data['close_1']      = relative_change(candle.close, candle_1.close)
         #data['ema_fast_1']   = relative_change(ema_fast, ema_fast_1)
-        data['ema_slow_1']   = relative_change(ema_slow, ema_slow_1)
+        #data['ema_slow_1']   = relative_change(ema_slow, ema_slow_1)   # redundant: proportional to ema_slow
         #data['ema_spread_1'] = relative_change(ema_spread, ema_spread_1)
         data['volume_1']     = relative_change(volume, volume_1)
         data['impulse']      = abs(average - average_1) / candle.atr
@@ -176,7 +176,7 @@ class FeatureGenerator:
         data['a_average']    = delta_change(average, average_1, average_2)
         #data['a_high']       = delta_change(high, high_1, high_2)
         #data['a_ema_fast']   = delta_change(ema_fast, ema_fast_1, ema_fast_2)
-        data['a_ema_slow']   = delta_change(ema_slow, ema_slow_1, ema_slow_2)
+        #data['a_ema_slow']   = delta_change(ema_slow, ema_slow_1, ema_slow_2)   # redundant: nearly proportional to average_1
         #data['a_ema_spread'] = delta_change(ema_spread, ema_spread_1, ema_spread_2)
         data['a_volume']     = delta_change(volume, volume_1, volume_2)
 
@@ -222,12 +222,12 @@ class FeatureGenerator:
        'swing_high', #'swing_high_age', 'swing_high_dt',
        #'close_to_swing_low', 'close_to_swing_high', 'high_to_swing_high', 'low_to_swing_low',
        'average_1', #'high_1', 'close_1', 'ema_fast_1',
-       'ema_slow_1', #'ema_spread_1', 
+       #'ema_slow_1', 'ema_spread_1', 
        'volume_1', 'impulse',
        #'low_2', 'average_2', 'high_2', 'ema_fast_2', 'ema_slow_2', 'ema_spread_2', 'volume_2',
        #'a_low', 
        'a_average', #'a_high', 'a_ema_fast', 
-       'a_ema_slow', #'a_ema_spread', 
+       #'a_ema_slow', 'a_ema_spread', 
        'a_volume',
        #'average_3', 'ema_fast_3', 'ema_slow_3', 'ema_spread_3',
        #'average_5', 'ema_fast_5', 'ema_slow_5', 'ema_spread_5',
