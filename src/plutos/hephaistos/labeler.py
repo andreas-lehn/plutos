@@ -75,7 +75,8 @@ def trade_results(candles: list):
     # light copies: the position manager writes its decisions into the candles it gets,
     # this must not overwrite the decisions of a real simulation in the chart
     copies = [SimpleNamespace(low=c.low, high=c.high, close=c.close, swing_low=c.swing_low,
-                              swing_high=c.swing_high, index=c.index, size=c.size, signal=0) for c in candles]
+                              swing_high=c.swing_high, index=c.index, size=c.size,
+                              value_area_width=c.value_area_width, signal=0) for c in candles]
 
     for n, candle in enumerate(candles):
         candle.pre_long, candle.pre_short = False, False

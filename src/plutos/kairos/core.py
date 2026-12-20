@@ -18,7 +18,9 @@ class PositionManager:
      * `stop_loss`  absolute stop loss price in ticks, None if flat
      * `entry`      True if a position is entered at the end of this candle
      * `exit`       True if the position was stopped out within this candle
-     * `locked`     True if trading is locked (see config.TRADING_LOCKS): no new position is entered
+     * `sideways`   True if the value area of the last hour is too narrow (see config.MIN_VALUE_AREA_WIDTH)
+     * `locked`     True if trading is locked, because of the time (see config.TRADING_LOCKS)
+                    or because of a sideways market: no new position is entered
 
     The position is imagined: it is not known what the broker really executes.
     An entry is assumed to be executed at the beginning of the next candle.
@@ -26,7 +28,7 @@ class PositionManager:
     While trading is locked, no new position is entered. An open position goes on as usual.
     """
 
-    FIELDNAMES = ['contracts', 'stop_loss', 'entry', 'exit', 'locked']
+    FIELDNAMES = ['contracts', 'stop_loss', 'entry', 'exit', 'sideways', 'locked']
 
     def __init__(self):
         self.contracts: int = 0         # > 0 = long, < 0 = short, 0 = flat
@@ -41,6 +43,7 @@ class PositionManager:
     def on_candle(self, candle: Candle, chart: Chart):
         """ process a candle and update the position """
         candle.entry, candle.exit = False, False
+        candle.sideways = PositionManager.is_sideways(candle)
         candle.locked = PositionManager.is_trading_locked(candle)
 
         if not self.is_flat:
@@ -59,8 +62,16 @@ class PositionManager:
 
     @staticmethod
     def is_trading_locked(candle: Candle) -> bool:
-        """ True if the candle lies within one of the trading locks (config.TRADING_LOCKS, candle indices) """
-        return any(first <= candle.index < end for first, end in config.TRADING_LOCKS)
+        """ True if the candle lies within one of the trading locks (config.TRADING_LOCKS, candle indices)
+        or if the market goes sideways """
+        return (any(first <= candle.index < end for first, end in config.TRADING_LOCKS)
+                or PositionManager.is_sideways(candle))
+
+    @staticmethod
+    def is_sideways(candle: Candle) -> bool:
+        """ True if the value area of the last hour is too narrow or not known yet """
+        width = candle.value_area_width
+        return width is None or width < config.MIN_VALUE_AREA_WIDTH
 
     def is_stopped_out(self, candle: Candle) -> bool:
         """ True if the price crossed the stop loss within the candle """

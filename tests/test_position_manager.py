@@ -16,14 +16,14 @@ position_size = PositionManager.position_size   # before the fixture replaces it
 
 
 def candle(low=100, high=110, close=105, swing_low=95, swing_high=115, signal=0,
-           index=5700, swing_low_age=2, swing_high_age=2, atr=10):
+           index=5700, swing_low_age=2, swing_high_age=2, atr=10, value_area_width=200):
     """ a minimal candle with only the attributes the position manager reads """
     return SimpleNamespace(
         low=low, high=high, close=close,
         swing_low=swing_low, swing_high=swing_high,
         swing_low_age=swing_low_age, swing_high_age=swing_high_age,
         signal=signal,
-        index=index, size=SIZE, atr=atr,
+        index=index, size=SIZE, atr=atr, value_area_width=value_area_width,
     )
 
 
@@ -47,6 +47,7 @@ def fixed_config(monkeypatch):
     monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 100)   # trailing stop far away: off, tests for it set it
     monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0)
     monkeypatch.setattr(config, 'TRADING_LOCKS', [(4600, 4800)])   # 08:20 - 09:00
+    monkeypatch.setattr(config, 'MIN_VALUE_AREA_WIDTH', 200)
     monkeypatch.setattr(PositionManager, 'position_size', staticmethod(lambda risk: 1))   # tests for it restore it
 
 
@@ -363,3 +364,20 @@ def test_stop_out_leaves_all_contracts(pm, sized):
     assert abs(feed(pm, candle(signal=1)).contracts) > 1
     c = feed(pm, candle(low=94))
     assert (c.contracts, c.stop_loss, c.exit) == (0, None, True)
+
+
+@pytest.mark.parametrize('width, sideways', [(None, True), (0, True), (199, True), (200, False), (500, False)])
+def test_no_entry_in_a_sideways_market(pm, width, sideways):
+    c = feed(pm, candle(signal=1, value_area_width=width))
+    assert (c.sideways, c.locked, c.entry) == (sideways, sideways, not sideways)
+
+
+def test_open_position_goes_on_in_a_sideways_market(pm):
+    feed(pm, candle(signal=1))
+    c = feed(pm, candle(value_area_width=100))
+    assert (c.contracts, c.exit, c.locked) == (1, False, True)
+
+
+def test_time_lock_is_not_sideways(pm):
+    c = feed(pm, candle(signal=1, index=4600))
+    assert (c.sideways, c.locked, c.entry) == (False, True, False)

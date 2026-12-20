@@ -17,13 +17,14 @@ LOCK = (4600, 4800)   # trading lock for the tests: 08:20 - 09:00
 
 
 def candle(i, low=100, high=110, open=105, close=105, swing_low=95, swing_high=115,
-           swing_low_age=2, swing_high_age=2, atr=10, index=None):
+           swing_low_age=2, swing_high_age=2, atr=10, index=None, value_area_width=200):
     """ a minimal candle with only the attributes the labeler and the position manager read """
     return SimpleNamespace(
         low=low, high=high, open=open, close=close,
         swing_low=swing_low, swing_high=swing_high,
         swing_low_age=swing_low_age, swing_high_age=swing_high_age,
         atr=atr, index=NOON + i if index is None else index, size=SIZE,
+        value_area_width=value_area_width,
     )
 
 
@@ -36,6 +37,7 @@ def fixed_config(monkeypatch):
     monkeypatch.setattr(config, 'TRAILING_STOP_ATR', 100)   # trailing stop far away: off
     monkeypatch.setattr(config, 'SWING_STOP_BUFFER_ATR', 0)
     monkeypatch.setattr(config, 'TRADING_LOCKS', [LOCK])
+    monkeypatch.setattr(config, 'MIN_VALUE_AREA_WIDTH', 200)
     monkeypatch.setattr(hephaistos_config, 'MIN_PROFIT_RISK_RATIO', 1.0)
 
 
@@ -160,3 +162,15 @@ def test_label_short(swing_high, target):
     label(candles)
     assert candles[0].target_short is target
     assert candles[0].target_long is False
+
+
+def test_no_entry_in_a_sideways_market():
+    candles = [candle(0, value_area_width=199),     # sideways: no entry
+               candle(1),                           # entry possible, the trade goes on in a sideways market
+               candle(2, value_area_width=100),
+               candle(3, low=90),                   # stopped out at 95
+               candle(4)]
+    trade_results(candles)
+    assert (candles[0].pre_long, candles[0].pre_short) == (False, False)
+    assert candles[0].result_long is None
+    assert (candles[1].pre_long, candles[1].result_long) == (True, 95 - 105)
