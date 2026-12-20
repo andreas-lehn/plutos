@@ -56,6 +56,12 @@ def show(chart_file: io.TextIOWrapper, start:int, num_candles: int):
             df_sticks[swing] = df_sticks[swing] / 4
             additional_plots.append(mpf.make_addplot(df_sticks[swing], type="scatter", marker=marker, color="grey", linewidths=0.5, panel=0))
 
+    # point of control and value area of the last hour
+    for level, width in [('poc', 1.2), ('value_area_low', 0.6), ('value_area_high', 0.6)]:
+        if level in df_sticks.columns:
+            df_sticks[level] = df_sticks[level] / 4
+            additional_plots.append(mpf.make_addplot(df_sticks[level], type='step', stepwhere='mid', color='purple', width=width, panel=0, secondary_y=False))
+
     next_panel = 2
     if 'contracts' in df_sticks.columns:
         additional_plots.append(mpf.make_addplot(df_sticks['contracts'], type='bar', width=0.5, panel=next_panel))
