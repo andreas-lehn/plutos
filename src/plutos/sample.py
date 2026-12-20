@@ -17,9 +17,15 @@ from .trade import Trade
 
 
 class VolumeProfile():
-    """ Volume profiel maps volumes to prices """
+    """ Volume profiel maps volumes to prices
+
+    Internally one numpy array with two rows, both rows always have the same length:
+    row TOTAL is the volume per price, row DELTA the delta per price (still always 0).
+    """
 
     VOLUMES_BLOCK_SIZE = 64
+    TOTAL = 0  # row of the volumes
+    DELTA = 1  # row of the deltas
 
     def __init__(self):
         self._low = sys.maxsize
@@ -108,17 +114,24 @@ class VolumeProfile():
     def make(cls, low: int, volumes: list[int]):
         """ creates a volume profile from a low price and a list of volumes """
         profile = cls()
-        profile._add(low, np.asarray(volumes, dtype=np.int64))
+        volumes = np.asarray(volumes, dtype=np.int64)
+        profile._add(low, np.stack([volumes, np.zeros_like(volumes)]))
         return profile
 
     def copy(self):
-        return VolumeProfile.make(self.low, self._slice(self.low, self.high))
+        profile = VolumeProfile()
+        profile._add(self.low, self._rows(self.low, self.high).copy())
+        return profile
 
     def _slice(self, low: int, high: int) -> np.ndarray:
         """ view on the volumes of the prices from low to high (included) """
+        return self._rows(low, high)[VolumeProfile.TOTAL]
+
+    def _rows(self, low: int, high: int) -> np.ndarray:
+        """ view on both rows (volumes and deltas) of the prices from low to high (included) """
         if self._base_price is None or high < low:
-            return np.zeros(0, dtype=np.int64)
-        return self._volumes[low - self._base_price:high - self._base_price + 1]
+            return np.zeros((2, 0), dtype=np.int64)
+        return self._volumes[:, low - self._base_price:high - self._base_price + 1]
 
     def _reserve(self, price: int):
         """ make sure that there is a place for the volume of price """
@@ -127,8 +140,9 @@ class VolumeProfile():
         if price < self._base_price or price >= self._max_price:
             self._resize(price)
 
-    def _add(self, low: int, volumes: np.ndarray):
-        """ add volumes to the prices beginning with low """
+    def _add(self, low: int, rows: np.ndarray):
+        """ add volumes and deltas (rows TOTAL and DELTA) to the prices beginning with low """
+        volumes = rows[VolumeProfile.TOTAL]
         if len(volumes) == 0:
             return
         high = low + len(volumes) - 1
@@ -137,7 +151,7 @@ class VolumeProfile():
         volume = int(volumes.sum())
         self._volume += volume
         self._price_x_volume += low * volume + int(np.dot(volumes, np.arange(len(volumes))))
-        self._slice(low, high)[:] += volumes
+        self._rows(low, high)[:] += rows
         self._low, self._high = min(self._low, low), max(self._high, high)
         self._trim()
 
@@ -156,25 +170,25 @@ class VolumeProfile():
         if price < self._base_price:
             delta = self._base_price - price
             blocks_needed = delta // VolumeProfile.VOLUMES_BLOCK_SIZE + 1
-            self._volumes = np.concatenate([VolumeProfile._alloc_blocks(blocks_needed), self._volumes])
+            self._volumes = np.concatenate([VolumeProfile._alloc_blocks(blocks_needed), self._volumes], axis=1)
             self._base_price -= blocks_needed * VolumeProfile.VOLUMES_BLOCK_SIZE
         elif price >= self._max_price:
-            delta = price - self._base_price + len(self._volumes)
+            delta = price - self._base_price + self._volumes.shape[1]
             blocks_needed = delta // VolumeProfile.VOLUMES_BLOCK_SIZE + 1
-            self._volumes = np.concatenate([self._volumes, VolumeProfile._alloc_blocks(blocks_needed)])
+            self._volumes = np.concatenate([self._volumes, VolumeProfile._alloc_blocks(blocks_needed)], axis=1)
 
     def _alloc_blocks(n: int):
-        """ returns n block of volumes array """
-        return np.zeros(n * VolumeProfile.VOLUMES_BLOCK_SIZE, dtype=np.int64)
+        """ returns n blocks of both rows (volumes and deltas) """
+        return np.zeros((2, n * VolumeProfile.VOLUMES_BLOCK_SIZE), dtype=np.int64)
 
     @property
     def _max_price(self):
-        return self._base_price + len(self._volumes)
+        return self._base_price + self._volumes.shape[1]
 
     def __getitem__(self, price):
         if self._base_price is None or price < self._base_price or price >= self._max_price:
             return 0
-        return int(self._volumes[price - self._base_price])
+        return int(self._volumes[VolumeProfile.TOTAL, price - self._base_price])
 
     def __setitem__(self, price, volume):
         self.update(price, volume)
@@ -192,7 +206,7 @@ class VolumeProfile():
         self._low  = min(self._low, price)
 
         delta_volume = volume - self[price]
-        self._volumes[price - self._base_price] = volume
+        self._volumes[VolumeProfile.TOTAL, price - self._base_price] = volume
         self._volume += delta_volume
         self._price_x_volume += delta_volume * price
         self._trim()
@@ -201,14 +215,14 @@ class VolumeProfile():
         if not isinstance(other, VolumeProfile):
             raise TypeError("__iadd__() 'other' must be an instance of VolumeProfile") # pragma: no cover
 
-        self._add(other.low, other._slice(other.low, other.high))
+        self._add(other.low, other._rows(other.low, other.high))
         return self
 
     def __isub__(self, other):
         if not isinstance(other, VolumeProfile):
             raise TypeError("__isub__() 'other' must be an instance of VolumeProfile")
 
-        self._add(other.low, -other._slice(other.low, other.high))
+        self._add(other.low, -other._rows(other.low, other.high))
         return self
 
     def __repr__(self): # pragma: no cover
