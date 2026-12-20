@@ -52,6 +52,11 @@ class Candle:
         self._swing_high: int = None             # swing high in ticks
         self._swing_high_index: int = None       # index of swing high candle
 
+        # volume profile of the running session up to this candle, set by the chart
+        self.poc: int = None                     # point of control in ticks
+        self.value_area_low: int = None          # lowest price of the value area in ticks
+        self.value_area_high: int = None         # highest price of the value area in ticks
+
     @property
     def timestamp(self) -> int:
         return self._timestamp
@@ -190,7 +195,8 @@ class Candle:
             'volumes': [self._volumes[p] for p in range (self.low, self.high + 1)]
         }
 
-    FIELDNAMES = ['index', 'timestamp', 'open', 'low', 'average', 'high', 'close', 'volume', 'ema_slow', 'ema_fast', 'pivot_low', 'pivot_high', 'swing_low', 'swing_high']
+    FIELDNAMES = ['index', 'timestamp', 'open', 'low', 'average', 'high', 'close', 'volume', 'ema_slow', 'ema_fast', 'pivot_low', 'pivot_high', 'swing_low', 'swing_high',
+                  'poc', 'value_area_low', 'value_area_high']
 
     def to_filtered_dict(self, keys: Iterable[str]) -> dict:
         return {key: getattr(self, key) for key in keys}
@@ -430,6 +436,8 @@ class Chart():
         candle.global_high = self.volumes.high
         candle.global_low = self.volumes.low
         candle.atr = self.average_range(9)
+        candle.poc = self.volumes.poc
+        candle.value_area_low, candle.value_area_high = self.volumes.value_area()
 
         self._notify_listeners(self._current_candle)
         self._current_candle = Candle(self._candle_size)

@@ -384,3 +384,14 @@ def test_market_model_session_chart():
     assert len(chart) == 2
     assert previous_sessions == [105, 105]      # known from the first to the last candle of the running session
     assert [candle.low for candle in model.session_chart] == [80, 99]
+
+
+def test_chart_poc_and_value_area_of_the_session():
+    """ each candle knows the volume profile of the session up to this candle """
+    chart = Chart(candle_size=1)
+    chart.append(marketdata.make_sample('2026-10-15', 0, 100, [1, 8, 1]))
+    chart.append(marketdata.make_sample('2026-10-15', 1, 110, [5]))
+    chart.append(marketdata.make_sample('2026-10-15', 2, 110, [95]))
+
+    assert [candle.poc for candle in chart] == [101, 101, 110]
+    assert [(candle.value_area_low, candle.value_area_high) for candle in chart] == [(101, 101), (100, 110), (110, 110)]
