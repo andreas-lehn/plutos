@@ -14,6 +14,7 @@ from collections import deque
 from collections.abc import Iterable
 from pathlib import Path
 
+from . import cme
 from .sample import VolumeProfile, Sample
 
 
@@ -26,6 +27,7 @@ class Candle:
         
         self._timestamp: int = None
         self._index: int = None
+        self._sample_index: int = None # index of the latest sample in its session
         self._volumes: VolumeProfile = VolumeProfile()
         self._open: int = None
         self._high: int = None
@@ -197,8 +199,11 @@ class Candle:
     def append(self, sample: Sample):
         if self._index is None:
             self._index = sample.index // self._size
-        elif sample.index // self._size != self._index:
-            raise ValueError(f"sample index {sample.index} does not match candle index {self._index}")
+        elif not self.accepts(sample):
+            raise ValueError(
+                f"sample index {sample.index} does not match candle index {self._index}"
+                f" or is before the latest sample index {self._sample_index}")
+        self._sample_index = sample.index
         self._timestamp = sample.timestamp
         if self._open is None:
             self._open = sample.average
@@ -207,10 +212,14 @@ class Candle:
 
 
     def accepts(self, sample: Sample) -> bool:
-        """ returns True if sample can be added to candle """
+        """ returns True if sample can be added to candle
+
+        The sample index never decreases within a session.
+        A smaller index than the latest one belongs to a new session and therefore to a new candle.
+        """
         if self._index is None:
             return True
-        return sample.index // self._size == self._index    
+        return sample.index // self._size == self._index and sample.index >= self._sample_index
 
     @property
     def sample_index_range(self) -> int:
@@ -448,17 +457,28 @@ class Chart():
     
 
 class MarketModel:
-    """ MarketModell contains charts and feeds them """
+    """ MarketModell contains charts and feeds them
+
+    The session chart has one candle per session: session_chart[-1] is the previous session.
+    The running session is not in the chart until the next session begins.
+    """
 
     def __init__(self):
         self.charts = []
+        self.session_chart = Chart(candle_size=cme.SESSION_LENGTH)
         self.time = 0
 
     def feed_with_samples(self, samples: Iterable[Sample]):
         for sample in samples:
             self.time += 1
+            self.session_chart.append(sample) # first, so that the previous session is known to all other charts
             for chart in self.charts:
                 chart.append(sample)
+
+    def feed_history(self, samples: Iterable[Sample]):
+        """ feeds samples of past sessions to the session chart only, all other charts remain unchanged """
+        for sample in samples:
+            self.session_chart.append(sample)
 
     @classmethod
     def default_model(cls):

@@ -337,3 +337,50 @@ def test_chart_swing_high():
     assert candle.swing_high == 106 + 4
     assert candle.swing_high_age == 2
     assert candle.pivot_high == chart[2].average
+
+
+def test_candle_accepts_no_sample_of_next_session():
+    candle = Candle(size=100)
+    candle.append(marketdata.make_sample('2026-10-15', 16, 99, [1, 2]))
+    assert candle.accepts(marketdata.make_sample('2026-10-15', 16, 99, [1]))
+    assert candle.accepts(marketdata.make_sample('2026-10-15', 17, 99, [1]))
+
+    next_session = marketdata.make_sample('2026-10-16', 15, 99, [1])
+    assert not candle.accepts(next_session)
+    with pytest.raises(ValueError):
+        candle.append(next_session)
+
+
+def test_chart_with_one_candle_per_session():
+    chart = Chart(candle_size=23 * 60 * 60)
+    chart.append(marketdata.make_sample('2026-10-15', 0, 99, [1, 2]))
+    chart.append(marketdata.make_sample('2026-10-15', 5000, 105, [3]))
+    assert len(chart) == 0      # the session is still running
+
+    chart.append(marketdata.make_sample('2026-10-16', 1, 200, [4]))
+    assert len(chart) == 1
+    assert (chart[-1].low, chart[-1].high, chart[-1].volume) == (99, 105, 6)
+
+
+def test_market_model_session_chart():
+    model = MarketModel()
+    chart = Chart(candle_size=1)
+    model.charts.append(chart)
+
+    model.feed_history([
+        marketdata.make_sample('2026-10-14', 7, 80, [1]),
+        marketdata.make_sample('2026-10-15', 0, 99, [1, 2]),
+        marketdata.make_sample('2026-10-15', 5000, 105, [3]),
+    ])
+    assert len(chart) == 0      # history is for the session chart only
+    assert model.time == 0
+
+    previous_sessions = []
+    chart.register_callback(lambda candle, chart: previous_sessions.append(model.session_chart[-1].high))
+    model.feed_with_samples([
+        marketdata.make_sample('2026-10-16', 0, 200, [4]),
+        marketdata.make_sample('2026-10-16', 82799, 210, [4]), # last second before trading stops
+    ])
+    assert len(chart) == 2
+    assert previous_sessions == [105, 105]      # known from the first to the last candle of the running session
+    assert [candle.low for candle in model.session_chart] == [80, 99]

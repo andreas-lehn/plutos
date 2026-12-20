@@ -13,6 +13,9 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 
+SESSION_LENGTH = 24 * 60 * 60 # seconds from the start of a session to the start of the next one
+
+
 def symbol_code(product_code: str, date: date) -> str:
     """ construct the symbol code from a product_code for a given date """
     MONTH_CODE = 'FGHJKMNQUVXZ'
