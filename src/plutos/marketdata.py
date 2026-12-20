@@ -6,6 +6,7 @@ interface to market data
  * uses Databento as data provider
 """
 
+import os
 import sys
 import click
 import csv
@@ -20,6 +21,8 @@ from .sample import Sample, VolumeProfile
 from . import cme
 
 SECONDS_OF_DAY = 86400
+
+DATABENTO_DIR = Path(os.environ.get('DATABENTO_DIR', '.')) # directory of the downloaded .dbn files
 
 def download_trades(symbol: str, start: str, end: str): # pragma: no cover
     """ downloads trades form Databento
@@ -259,25 +262,58 @@ def info(file: Path): # pragma: no cover
     click.echo(f"    {start_date.isoformat()} ({start}) - {end_date.isoformat()} ({end})")
 
 
+def session_path(product_code: str, day: date) -> Path:
+    """ path of the file with the trades of a CME session """
+    return assemble_path({
+        'parent': DATABENTO_DIR,
+        'symbol': cme.active_symbol(product_code, day),
+        'date': day,
+        'content': 'tbbo',
+        'suffix': '.dbn',
+    })
+
+
+def download_session(product_code: str, day: date) -> db.DBNStore | None:
+    """ download trades of a CME session from databento to session_path()
+
+    Args:
+        product_code: e.g. NQ, MNQ, ES
+        day:          date of the session
+
+    Return:
+        the downloaded data or None if the file is already there
+    """
+    path = session_path(product_code, day)
+    if path.exists():
+        return None
+
+    start, end = cme.session(day)
+    symbol = cme.active_symbol(product_code, day)
+    data = download_trades(symbol, start.isoformat(), end.isoformat())
+    data.to_file(path)
+    return data
+
+
 #
-# download command 
+# download command
 #
 @click.command('download')
 @click.option('-p', '--product-code', type=str, default='MNQ', help="product code e.g., NQ, MNQ, ES,...)")
 @click.argument('date', type=click.DateTime(formats=["%Y-%m-%d"]), required=True, help="date of session in ISO format")
-def download_session(product_code: str, date: datetime): #pragma: no cover
-    """ download trades of a CME session from databento """
+def download_session_cmd(product_code: str, date: datetime):
+    """ download trades of a CME session from databento into DATABENTO_DIR """
+    day = date.date()
+    path = session_path(product_code, day)
+    symbol = cme.active_symbol(product_code, day)
+    start, end = cme.session(day)
+    click.echo(f"loading trades of {symbol} for intervall [{start.isoformat()}, {end.isoformat()}]")
 
-    start_date, end_date = cme.session(date)
-    symbol = cme.active_symbol(product_code, end_date.date())
-    click.echo(f"loading trades of {symbol} for intervall [{start_date.isoformat()}, {end_date.isoformat()}]")
-    data = download_trades(symbol, start_date.isoformat(), end_date.isoformat())
-    if data:
-        download_start = datetime.fromtimestamp(data.metadata.start // 10**9, timezone.utc)
-        download_end = datetime.fromtimestamp(data.metadata.end // 10**9, timezone.utc)
-        click.echo(f"downloaded records for intervall [{download_start.isoformat()}, {download_end.isoformat()}]")
-        filename = f"{symbol}_{end_date.date().isoformat()}_tbbo.dbn"
-        data.to_file(filename)
-        click.echo(f"{data.nbytes} bytes written to {filename}")
-    else:
-        click.echo(f'download failed.')
+    data = download_session(product_code, day)
+    if data is None:
+        click.echo(f"{path} is already there, nothing to download")
+        return
+
+    download_start = datetime.fromtimestamp(data.metadata.start // 10**9, timezone.utc)
+    download_end = datetime.fromtimestamp(data.metadata.end // 10**9, timezone.utc)
+    click.echo(f"downloaded records for intervall [{download_start.isoformat()}, {download_end.isoformat()}]")
+    click.echo(f"{data.nbytes} bytes written to {path}")

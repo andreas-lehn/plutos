@@ -135,28 +135,61 @@ def test_make_sample():
     assert sample.volumes[102] == 3
 
 
-def test_download_session(monkeypatch, tmp_path):
-    """ the download asks for the complete session of the contract which is active at that date """
-
-    class FakeData:
-        nbytes = 0
-        metadata = SimpleNamespace(start=0, end=0)
-
-        def to_file(self, filename):
-            Path(filename).touch()
-
+@pytest.fixture
+def download_requests(monkeypatch, tmp_path):
+    """ replaces the download from Databento, collects the requests and writes to tmp_path """
     requests = []
 
     def fake_download(*args):
         requests.append(args)
-        return FakeData()
+        return SimpleNamespace(
+            nbytes=10,
+            metadata=SimpleNamespace(start=0, end=0),
+            to_file=lambda path: path.write_text('downloaded'),
+        )
 
     monkeypatch.setattr(marketdata, 'download_trades', fake_download)
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(marketdata, 'DATABENTO_DIR', tmp_path)
+    return requests
 
-    result = CliRunner().invoke(marketdata.download_session, ['2026-10-01'])
 
-    assert result.exception is None
+def test_session_path(monkeypatch):
+    monkeypatch.setattr(marketdata, 'DATABENTO_DIR', Path('/data/bento'))
+    assert marketdata.session_path('MNQ', date(2026, 10, 1)) == Path('/data/bento/MNQZ6_2026-10-01_tbbo.dbn')
+
+
+def test_download_session(download_requests):
+    """ the download asks for the complete session of the contract which is active at that date """
+    day = date(2026, 10, 1)
+
+    data = marketdata.download_session('MNQ', day)
+
+    assert data.nbytes == 10
+
     # 17:00 in Chicago is 22:00 UTC in summer
-    assert requests == [('MNQZ6', '2026-09-30T22:00:00+00:00', '2026-10-01T22:00:00+00:00')]
-    assert (tmp_path / 'MNQZ6_2026-10-01_tbbo.dbn').exists()
+    assert download_requests == [('MNQZ6', '2026-09-30T22:00:00+00:00', '2026-10-01T22:00:00+00:00')]
+    assert marketdata.session_path('MNQ', day).read_text() == 'downloaded'
+
+
+def test_download_session_skips_existing_file(download_requests):
+    """ a session which is already there is neither downloaded again nor overwritten """
+    day = date(2026, 10, 1)
+    path = marketdata.session_path('MNQ', day)
+    path.write_text('existing')
+
+    assert marketdata.download_session('MNQ', day) is None
+
+    assert download_requests == []
+    assert path.read_text() == 'existing'
+
+
+def test_download_session_cmd(download_requests):
+    """ the first call downloads the session, the second one finds the file """
+    first = CliRunner().invoke(marketdata.download_session_cmd, ['2026-10-01'])
+    second = CliRunner().invoke(marketdata.download_session_cmd, ['2026-10-01'])
+
+    assert first.exception is None
+    assert '10 bytes written' in first.output
+    assert second.exception is None
+    assert 'already there' in second.output
+    assert len(download_requests) == 1

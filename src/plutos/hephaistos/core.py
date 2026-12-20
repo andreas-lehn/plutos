@@ -450,7 +450,7 @@ def prepare_cmd(source_dir: Path, out_dir: Path):  #pragma: no cover
     click.echo(f'Generating training data...')
 
     if not source_dir:
-        source_dir = config.DATABENTO_DIR
+        source_dir = marketdata.DATABENTO_DIR
     click.echo(f'Source directory: {source_dir}')
 
     if not out_dir:

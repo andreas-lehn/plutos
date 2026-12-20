@@ -15,8 +15,6 @@ LOOK_AHEAD   = 2 # amount of candles to look ahead
 TREND_FACTOR = 0.00004 #
 WIN_FACTOR   = 1.2 * TREND_FACTOR
 
-DATABENTO_DIR  = Path(os.environ.get('DATABENTO_DIR', '.'))
-
 HEPHAISTOS_DIR = Path(os.environ.get('HEPHAISTOS_DIR', '.'))
 TRAINING_DIR   = HEPHAISTOS_DIR/'training'
 EVAL_DIR       = HEPHAISTOS_DIR/'eval'
