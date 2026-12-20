@@ -179,7 +179,7 @@ class FeatureGenerator:
         #data['a_ema_fast']   = delta_change(ema_fast, ema_fast_1, ema_fast_2)
         #data['a_ema_slow']   = delta_change(ema_slow, ema_slow_1, ema_slow_2)   # redundant: nearly proportional to average_1
         #data['a_ema_spread'] = delta_change(ema_spread, ema_spread_1, ema_spread_2)
-        data['a_volume']     = delta_change(volume, volume_1, volume_2)
+        #data['a_volume']     = delta_change(volume, volume_1, volume_2)   # no benefit, see N035
 
         candle_3 = chart[-4]
         average_3 = candle_3.average
@@ -229,7 +229,7 @@ class FeatureGenerator:
        #'a_low', 
        'a_average', #'a_high', 'a_ema_fast', 
        #'a_ema_slow', 'a_ema_spread', 
-       'a_volume',
+       #'a_volume',
        #'average_3', 'ema_fast_3', 'ema_slow_3', 'ema_spread_3',
        #'average_5', 'ema_fast_5', 'ema_slow_5', 'ema_spread_5',
        #'average_9', 'ema_fast_9', 'ema_slow_9', 'ema_spread_9',
