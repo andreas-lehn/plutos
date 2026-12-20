@@ -51,6 +51,22 @@ def download_trades(symbol: str, start: str, end: str): # pragma: no cover
     )
 
 
+def aggressor_delta(side: str, volume: int) -> int:
+    """ the delta of a trade, from the side of its aggressor in the databento record
+
+    Databento names the side of the aggressor, a footprint chart the side where the trade was executed:
+      'B'  aggressive buyer, executed at the ask: +volume
+      'A'  aggressive seller, executed at the bid: -volume
+      'N'  no aggressor (off-exchange trade only reported to the exchange, very rare):
+           0, the volume is split evenly between buyers and sellers
+    """
+    if side == 'B':
+        return volume
+    if side == 'A':
+        return -volume
+    return 0
+
+
 class SampleBuilder:
     """ builds 1 sec samples from databento records """
 
@@ -121,7 +137,7 @@ class SampleBuilder:
                 self.timestamp = timestamp
                 self.sample = Sample(rec_stamp, VolumeProfile())
 
-            self.sample.volumes[price] += volume
+            self.sample.volumes.add_trade(price, volume, aggressor_delta(record.side, volume))
             self.sample.timestamp = max(self.sample.timestamp, rec_stamp) # timestamp of the sample is the timestamp of the last trade in the sample
 
         if self.sample and self.sample.volumes.volume > 0:

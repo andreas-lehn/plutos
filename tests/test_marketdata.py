@@ -109,6 +109,35 @@ def test_sample_builder_from_file(dbn_path):
         assert ref.timestamp == sample.timestamp
 
 
+def test_sample_builder_delta(dbn_path):
+    """ delta per price of each sample, compared with an independent computation with pandas """
+    records = pd.DataFrame([{
+        "second": record.ts_event // 10**9,
+        "price": record.price // 250_000_000,
+        "delta": record.size if record.side == 'B' else -record.size if record.side == 'A' else 0,
+        "volume": record.size,
+    } for record in db.DBNStore.from_file(dbn_path)])
+    ref = records.groupby(["second", "price"]).delta.sum()
+
+    samples = list(marketdata.from_file(dbn_path))
+    assert sum(sample.delta for sample in samples) == records.delta.sum() != 0
+    assert sum(sample.volume for sample in samples) == records.volume.sum()
+    for sample in samples:
+        second = math.floor(sample.timestamp)
+        assert sample.delta == ref.loc[second].sum()
+        for price, delta in ref.loc[second].items():
+            assert sample.volumes.delta_at(price) == delta
+
+
+@pytest.mark.parametrize('side, volume, delta', [
+    ('B', 5, 5),    # aggressive buyer, executed at the ask
+    ('A', 5, -5),   # aggressive seller, executed at the bid
+    ('N', 5, 0),    # no aggressor: split evenly
+])
+def test_aggressor_delta(side, volume, delta):
+    assert marketdata.aggressor_delta(side, volume) == delta
+
+
 def test_sample_builder_with_range(dbn_path):
     """ create samples form .dbn file with start offset and duration """
 

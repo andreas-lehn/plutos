@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import pytest
+import numpy as np
 
 from plutos.trade import Trade
 from plutos.sample import VolumeProfile, Sample, SampleReader
@@ -341,3 +342,43 @@ def test_add_profile_to_itself():
     assert list(profile) == [(100, 2), (101, 4), (102, 6)]
     assert profile.volume == 12
     assert profile.average == VolumeProfile.make(100, [1, 2, 3]).average
+
+
+def test_VolumeProfile_add_trade():
+    profile = VolumeProfile()
+    profile.add_trade(100, 5, 5)
+    profile.add_trade(100, 3, -3)
+    profile.add_trade(102, 4, 0)
+    assert (profile.low, profile.high, profile.volume, profile.delta) == (100, 102, 12, 2)
+    assert [profile.delta_at(p) for p in (99, 100, 101, 102)] == [0, 2, 0, 0]
+    assert profile[100] == 8
+
+
+def test_VolumeProfile_delta_is_never_bigger_than_the_volume():
+    """ adding and subtracting profiles keeps |delta| <= volume at each price and the sums consistent """
+    rng = np.random.default_rng(1)
+    parts = []
+    for _ in range(20):
+        part = VolumeProfile()
+        for _ in range(30):
+            volume = int(rng.integers(1, 10))
+            part.add_trade(int(rng.integers(90, 200)), volume, int(rng.choice([-1, 0, 1])) * volume)
+        parts.append(part)
+    total = VolumeProfile()
+    for part in parts:
+        total += part
+    for part in parts[:7]:
+        total -= part
+    rest = parts[7:]
+    assert total.volume == sum(p.volume for p in rest)
+    assert total.delta == sum(p.delta for p in rest)
+    for price in range(80, 210):
+        assert abs(total.delta_at(price)) <= total[price]
+        assert total.delta_at(price) == sum(p.delta_at(price) for p in rest)
+
+
+def test_VolumeProfile_copy_keeps_the_deltas():
+    profile = VolumeProfile()
+    profile.add_trade(100, 5, -5)
+    copy = profile.copy()
+    assert (copy.volume, copy.delta, copy.delta_at(100)) == (5, -5, -5)

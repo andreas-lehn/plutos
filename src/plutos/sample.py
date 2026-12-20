@@ -20,7 +20,12 @@ class VolumeProfile():
     """ Volume profiel maps volumes to prices
 
     Internally one numpy array with two rows, both rows always have the same length:
-    row TOTAL is the volume per price, row DELTA the delta per price (still always 0).
+    row TOTAL is the volume per price, row DELTA the delta per price.
+
+    The delta is the order flow: volume bought by aggressive buyers (at the ask)
+    minus volume sold by aggressive sellers (at the bid). Volumes and deltas can be
+    added and subtracted, ratios like delta / volume are computed only when asked for.
+    At each price |delta| <= volume.
     """
 
     VOLUMES_BLOCK_SIZE = 64
@@ -33,6 +38,7 @@ class VolumeProfile():
         self._volumes = VolumeProfile._alloc_blocks(1)
         self._base_price = None
         self._volume = 0
+        self._delta = 0
         self._price_x_volume = 0
 
     @property
@@ -50,6 +56,22 @@ class VolumeProfile():
     @property
     def volume(self):
         return self._volume
+
+    @property
+    def delta(self) -> int:
+        """ delta of the whole profile: aggressive buy volume minus aggressive sell volume """
+        return self._delta
+
+    def delta_at(self, price: int) -> int:
+        """ delta of a single price """
+        if self._base_price is None or price < self._base_price or price >= self._max_price:
+            return 0
+        return int(self._volumes[VolumeProfile.DELTA, price - self._base_price])
+
+    def add_trade(self, price: int, volume: int, delta: int):
+        """ add a trade: its volume and its delta (+volume aggressive buyer, -volume aggressive seller, 0 unknown) """
+        assert abs(delta) <= volume, "the delta of a trade can not be bigger than its volume"
+        self._add(price, np.array([[volume], [delta]], dtype=np.int64))
 
     @property
     def poc(self) -> int | None:
@@ -84,7 +106,10 @@ class VolumeProfile():
         return low, high
 
     def convolute(self, n: int):
-        """ convolutes the profile in range [-n .. n] """
+        """ convolutes the profile in range [-n .. n]
+
+        Only the volumes are smoothed, the deltas of the result are 0.
+        """
         if self.volume == 0:
             return VolumeProfile()
         width = 2 * n + 1
@@ -150,6 +175,7 @@ class VolumeProfile():
         self._reserve(high)
         volume = int(volumes.sum())
         self._volume += volume
+        self._delta += int(rows[VolumeProfile.DELTA].sum())
         self._price_x_volume += low * volume + int(np.dot(volumes, np.arange(len(volumes))))
         self._rows(low, high)[:] += rows
         self._low, self._high = min(self._low, low), max(self._high, high)
@@ -200,7 +226,10 @@ class VolumeProfile():
                 yield (price, volume)
 
     def update(self, price, volume):
-        """ updates the volume of price and all dependant variables """
+        """ updates the volume of price and all dependant variables
+
+        Only the volume is set, the delta of the price stays as it is: use add_trade for trades.
+        """
         self._reserve(price)
         self._high = max(self._high, price)
         self._low  = min(self._low, price)
@@ -262,6 +291,10 @@ class Sample:
     @property
     def volume(self) -> int:
         return self.volumes.volume 
+
+    @property
+    def delta(self) -> int:
+        return self.volumes.delta
     
     def from_dict(d: dict):
         return Sample(d['timestamp'], VolumeProfile.from_dict(d))
