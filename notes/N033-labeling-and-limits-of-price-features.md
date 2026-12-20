@@ -47,7 +47,7 @@ Für jede Kerze und jede Seite entstehen folgende Spalten:
 | `target_*` | Das Ergebnis ist größer als das Risiko                                 |
 
 Gelabelt wird eine Kerze,
-wenn das Ergebnis eines Einstiegs (`result_*`) mindestens so groß wie das Risiko (`risk_*`) ist.
+wenn das Ergebnis eines Einstiegs (`result_*`) größer als das Risiko (`risk_*`) ist.
 Damit drückt das Label aus, dass an dieser Stelle ein gutes Chance-Risiko-Verhältnis besteht.
 
 Trainiert wird nur auf Kerzen, an denen Kairos einsteigen dürfte.
