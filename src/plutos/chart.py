@@ -430,8 +430,7 @@ class Chart():
         self._candles.append(candle)
         if len(self._candles) > self._maxlen:
             # chart is full, remove an old one
-            trash_candle = self.popleft()
-            self._volumes -= trash_candle.volumes       
+            self.popleft()
 
         candle.global_high = self.volumes.high
         candle.global_low = self.volumes.low

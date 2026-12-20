@@ -395,3 +395,13 @@ def test_chart_poc_and_value_area_of_the_session():
 
     assert [candle.poc for candle in chart] == [101, 101, 110]
     assert [(candle.value_area_low, candle.value_area_high) for candle in chart] == [(101, 101), (100, 110), (110, 110)]
+
+
+def test_chart_with_maxlen_has_the_volume_of_its_candles_only():
+    chart = Chart(candle_size=1, maxlen=2)
+    for i, low in enumerate([100, 100, 101, 110]):
+        chart.append(marketdata.make_sample('2026-10-15', i, low, [5, 1]))
+
+    assert len(chart) == 2
+    assert list(chart.volumes) == [(101, 5), (102, 1), (110, 5), (111, 1)]
+    assert chart.volumes.volume == 12
