@@ -37,7 +37,7 @@ def is_target(candles: list, n: int, side: int) -> bool:
     return side * delta > config.WIN_FACTOR
 
 
-RESULT_FIELDNAMES = ['result_long', 'result_short']
+RESULT_FIELDNAMES = ['risk_long', 'result_long', 'risk_short', 'result_short']
 
 
 class ChartView:
@@ -55,11 +55,14 @@ class ChartView:
 
 
 def trade_results(candles: list):
-    """ set pre_long / pre_short and result_long / result_short of each candle
+    """ set pre_long / pre_short, risk_long / risk_short and result_long / result_short of each candle
 
     pre is True if the position manager would be allowed to enter at this candle
     (ignoring the model signal): not trading locked, the entry conditions of
     PositionManager.entry_stop_loss are met, and there is a next candle for the entry.
+
+    The risk is the distance in ticks from the close to the initial stop loss,
+    as the position manager checks it at the entry. None if no entry is possible.
 
     The result is the gross profit in ticks of a trade entered at this candle,
     if the position manager would have been allowed to enter (ignoring the model signal),
@@ -77,6 +80,7 @@ def trade_results(candles: list):
 
     for n, candle in enumerate(candles):
         candle.pre_long, candle.pre_short = False, False
+        candle.risk_long, candle.risk_short = None, None
         candle.result_long, candle.result_short = None, None
         if n >= len(candles) - 1 or PositionManager.is_trading_locked(candle):
             continue
@@ -85,15 +89,12 @@ def trade_results(candles: list):
             stop_loss = PositionManager.entry_stop_loss(side, candle, view)
             if stop_loss is None:
                 continue
-            if side > 0:
-                candle.pre_long = True
-            else:
-                candle.pre_short = True
+            risk = (candle.close - stop_loss) * side
             result = play_trade(candles, copies, n, side, stop_loss, candle.atr)
             if side > 0:
-                candle.result_long = result
+                candle.pre_long, candle.risk_long, candle.result_long = True, risk, result
             else:
-                candle.result_short = result
+                candle.pre_short, candle.risk_short, candle.result_short = True, risk, result
 
 
 def play_trade(candles: list, copies: list, n: int, contracts: int, stop_loss: int, atr: float) -> int:

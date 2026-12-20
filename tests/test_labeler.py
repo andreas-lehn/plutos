@@ -43,8 +43,9 @@ def test_long_stopped_out():
                candle(2, low=90),               # stopped out at 95
                candle(3)]
     trade_results(candles)
+    assert candles[0].risk_long == 105 - 95                    # from the close to the initial stop
     assert candles[0].result_long == 95 - 106
-    assert candles[0].result_short is None
+    assert (candles[0].risk_short, candles[0].result_short) == (None, None)
     assert (candles[0].pre_long, candles[0].pre_short) == (True, False)
 
 
@@ -54,8 +55,9 @@ def test_short_stopped_out():
                candle(2, high=120),             # stopped out at 115
                candle(3)]
     trade_results(candles)
+    assert candles[0].risk_short == 115 - 105
     assert candles[0].result_short == 104 - 115
-    assert candles[0].result_long is None
+    assert (candles[0].risk_long, candles[0].result_long) == (None, None)
     assert (candles[0].pre_long, candles[0].pre_short) == (False, True)
 
 
