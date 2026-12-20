@@ -193,3 +193,13 @@ def test_download_session_cmd(download_requests):
     assert second.exception is None
     assert 'already there' in second.output
     assert len(download_requests) == 1
+
+
+def test_info(dbn_path):
+    """ info shows the metadata of the file, times are in UTC """
+    result = CliRunner().invoke(marketdata.info, [str(dbn_path)])
+
+    assert result.exception is None
+    assert 'GLBX.MDP3 trades' in result.output
+    assert '2026-10-09T00:00:00+00:00' in result.output
+    assert '2026-10-09T00:01:00+00:00' in result.output

@@ -258,7 +258,8 @@ def info(file: Path): # pragma: no cover
     click.echo(f"    {meta.dataset} {meta.schema}")
     click.echo(f"    {', '.join(meta.symbols)}")
     start, end = meta.start, meta.end
-    start_date, end_date = datetime.fromtimestamp(start), datetime.fromtimestamp(end)
+    start_date = datetime.fromtimestamp(start // 10**9, timezone.utc) # databento timestamps are in nanoseconds
+    end_date = datetime.fromtimestamp(end // 10**9, timezone.utc)
     click.echo(f"    {start_date.isoformat()} ({start}) - {end_date.isoformat()} ({end})")
 
 
