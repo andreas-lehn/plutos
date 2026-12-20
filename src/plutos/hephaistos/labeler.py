@@ -5,7 +5,6 @@
 import csv
 import click
 from pathlib import Path
-from collections import deque
 from types import SimpleNamespace
 
 from .. import marketdata
