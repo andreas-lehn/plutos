@@ -271,6 +271,116 @@ class Candle:
             ")"
         )
 
+
+class RollingCandle:
+    """ a longer candle that rolls with every new candle: it holds the latest n candles
+
+    The candles are referenced, not merged. Every property is calculated from the candles it holds.
+    A pushed candle enters as the newest; when the rolling candle is full, its oldest candle drops out.
+    """
+
+    def __init__(self, n: int):
+        if n <= 0:
+            raise ValueError(f"RollingCandle(): 'n' must be greater than zero")
+        self._candles: deque[Candle] = deque(maxlen=n)
+
+    def push(self, candle: Candle) -> Candle | None:
+        """ adds candle as the newest candle and returns the candle that dropped out, None if none did """
+        dropped = self._candles[0] if self.is_full else None
+        self._candles.append(candle)
+        return dropped
+
+    def __len__(self) -> int:
+        return len(self._candles)
+
+    @property
+    def is_full(self) -> bool:
+        return len(self._candles) == self._candles.maxlen
+
+    @property
+    def candles(self) -> list[Candle]:
+        """ the candles, oldest first """
+        return list(self._candles)
+
+    @property
+    def open(self) -> int | None:
+        return self._candles[0].open if self._candles else None
+
+    @property
+    def high(self) -> int | None:
+        return max(c.high for c in self._candles) if self._candles else None
+
+    @property
+    def low(self) -> int | None:
+        return min(c.low for c in self._candles) if self._candles else None
+
+    @property
+    def close(self) -> int | None:
+        return self._candles[-1].close if self._candles else None
+
+    @property
+    def volume(self) -> int:
+        return sum(c.volume for c in self._candles)
+
+    @property
+    def delta(self) -> int:
+        """ order flow: volume of aggressive buyers minus volume of aggressive sellers """
+        return sum(c.delta for c in self._candles)
+
+    @property
+    def volumes(self) -> VolumeProfile:
+        """ the volume profile of its candles: a new profile, the profiles of the candles stay unchanged """
+        profile = VolumeProfile()
+        for candle in self._candles:
+            profile += candle.volumes
+        return profile
+
+
+class RollingChart:
+    """ a chart of rolling candles: a chain of `length` RollingCandles with n candles each
+
+    A pushed candle enters the newest rolling candle; the candle dropping out of it enters the next one, and so on.
+    So after every push, rolling candle k (0 = newest) holds the candles t-n*k-n+1 .. t-n*k,
+    where t is the latest pushed candle: the rolling candles are always complete and end at the latest candle.
+    """
+
+    def __init__(self, n: int, length: int):
+        if length <= 0:
+            raise ValueError(f"RollingChart(): 'length' must be greater than zero")
+        self._candles = [RollingCandle(n) for _ in range(length)]  # newest first
+
+    def push(self, candle: Candle):
+        """ adds candle to the newest rolling candle and passes the dropped candles on to the older ones """
+        for rolling in self._candles:
+            candle = rolling.push(candle)
+            if candle is None:
+                break
+
+    def attach_to(self, chart: 'Chart'):
+        """ pushes every candle the chart finishes """
+        chart.register_callback(lambda candle, _: self.push(candle))
+
+    def __len__(self) -> int:
+        return len(self._candles)
+
+    @property
+    def is_full(self) -> bool:
+        return self._candles[-1].is_full
+
+    @property
+    def candles(self) -> list[RollingCandle]:
+        """ the rolling candles, oldest first like in Chart """
+        return list(reversed(self._candles))
+
+    @property
+    def volumes(self) -> VolumeProfile:
+        """ the volume profile of all its candles, e.g. of the last hour """
+        profile = VolumeProfile()
+        for rolling in self._candles:
+            profile += rolling.volumes
+        return profile
+
+
 class SwingFilter:
     """ Filters low/high in a given detection time """
 

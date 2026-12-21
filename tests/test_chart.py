@@ -3,7 +3,7 @@ import pytest
 
 from plutos.trade import Trade
 from plutos.sample import VolumeProfile, Sample, OrderFlow
-from plutos.chart import Candle, Chart, MarketModel, SwingFilter
+from plutos.chart import Candle, Chart, MarketModel, SwingFilter, RollingCandle, RollingChart
 from plutos import marketdata
 
 
@@ -175,6 +175,108 @@ def test_candle_orders_are_the_sum_of_its_samples():
     assert candle.orders.spread_mean == pytest.approx(7 / 3)
 
 
+def make_candle(index: int, trades: list[tuple[int, int, int]], size: int = 4) -> Candle:
+    """ a candle with one sample per trade (price, volume, delta): open is the first price, close the last """
+    candle = Candle(size=size)
+    for i, (price, volume, delta) in enumerate(trades):
+        sample = marketdata.make_sample('2026-10-15', index * size + i, price, [])
+        sample.volumes.add_trade(price, volume, delta)
+        candle.append(sample)
+    return candle
+
+
+def test_rolling_candle_pushes_out_the_oldest_candle_when_full():
+    candles = [make_candle(i, [(100 + i, 1, 0)]) for i in range(4)]
+    rolling = RollingCandle(3)
+    assert [rolling.push(c) for c in candles] == [None, None, None, candles[0]]
+    assert rolling.candles == candles[1:]
+    assert rolling.is_full
+
+
+def test_rolling_candle_is_not_full_before_n_candles():
+    rolling = RollingCandle(3)
+    rolling.push(make_candle(0, [(100, 1, 0)]))
+    assert len(rolling) == 1
+    assert not rolling.is_full
+
+
+def test_rolling_candle_properties_come_from_its_candles():
+    """ open of the oldest, close of the newest, extremes and sums over all candles """
+    rolling = RollingCandle(3)
+    rolling.push(make_candle(0, [(100, 1, 1), (103, 2, 0)]))   # dropped by the push of the 4th candle
+    rolling.push(make_candle(1, [(102, 3, 3), (98, 4, -4)]))
+    rolling.push(make_candle(2, [(97, 5, -5), (105, 6, 6)]))
+    rolling.push(make_candle(3, [(101, 7, 7), (99, 8, -2)]))
+    assert (rolling.open, rolling.high, rolling.low, rolling.close) == (102, 105, 97, 99)
+    assert (rolling.volume, rolling.delta) == (33, 5)
+
+
+def profile(volumes: VolumeProfile) -> list[tuple[int, int, int]]:
+    """ (price, volume, delta) for every price of a volume profile, to compare profiles """
+    if volumes.volume == 0:
+        return []
+    return [(p, volumes[p], volumes.delta_at(p)) for p in range(volumes.low, volumes.high + 1)]
+
+
+def sum_of_profiles(candles: list[Candle]) -> VolumeProfile:
+    total = VolumeProfile()
+    for candle in candles:
+        total += candle.volumes
+    return total
+
+
+def test_rolling_candle_volumes_are_the_profile_of_its_candles():
+    candles = [make_candle(0, [(100, 1, 1), (103, 2, 0)]),     # dropped by the push of the 4th candle
+               make_candle(1, [(102, 3, 3), (98, 4, -4)]),
+               make_candle(2, [(97, 5, -5), (102, 6, 6)]),
+               make_candle(3, [(101, 7, 7), (102, 8, -2)])]
+    before = [profile(c.volumes) for c in candles]
+    rolling = RollingCandle(3)
+    for c in candles:
+        rolling.push(c)
+    assert profile(rolling.volumes) == profile(sum_of_profiles(candles[1:]))
+    assert (rolling.volumes.volume, rolling.volumes[102]) == (33, 17)
+    assert [profile(c.volumes) for c in candles] == before     # the profiles of the candles stay unchanged
+
+
+def test_rolling_candle_without_candles_has_no_prices():
+    rolling = RollingCandle(3)
+    assert (rolling.open, rolling.high, rolling.low, rolling.close, rolling.volume, rolling.delta) == (None, None, None, None, 0, 0)
+
+
+def test_rolling_candle_needs_at_least_one_candle():
+    with pytest.raises(ValueError):
+        RollingCandle(0)
+
+
+def test_rolling_chart_candle_k_holds_the_atomic_candles_t_minus_nk_minus_n_plus_1_to_t_minus_nk():
+    """ after each push of atomic candle t, rolling candle k (0 = newest) holds t-n*k-n+1 .. t-n*k """
+    n, length = 5, 4
+    atomic = [make_candle(i, [(100, 1, 0)]) for i in range(n * length + 7)]
+    chart = RollingChart(n, length)
+    for t, candle in enumerate(atomic):
+        chart.push(candle)
+        for k, rolling in enumerate(reversed(chart.candles)):
+            first, last = max(t - n * k - n + 1, 0), t - n * k
+            expected = atomic[first:last + 1] if last >= 0 else []
+            assert rolling.candles == expected, f"t={t}, k={k}"
+
+
+def test_rolling_chart_is_full_after_n_times_length_candles():
+    n, length = 5, 4
+    chart = RollingChart(n, length)
+    for i in range(n * length):
+        assert not chart.is_full
+        chart.push(make_candle(i, [(100, 1, 0)]))
+    assert chart.is_full
+    assert len(chart) == length
+
+
+def test_rolling_chart_needs_at_least_one_candle():
+    with pytest.raises(ValueError):
+        RollingChart(5, 0)
+
+
 def test_candle_to_dict(some_samples):
     candle = Candle(size=12)
     candle.append(some_samples[1])
@@ -327,6 +429,54 @@ def test_chart_callbacks(dbn_path):
     for sample in marketdata.from_file(dbn_path, duration=2):
         chart.append(sample)
     assert Callee.called == False
+
+
+def test_rolling_chart_attached_to_a_chart_gets_its_finished_candles(dbn_path):
+    """ the rolling chart holds the latest n * length finished candles of the chart, oldest first """
+    chart = Chart(4)
+    finished = []
+    chart.register_callback(lambda candle, chart: finished.append(candle))
+    rolling = RollingChart(3, 2)
+    rolling.attach_to(chart)
+    for sample in marketdata.from_file(dbn_path, duration=60):
+        chart.append(sample)
+    assert len(finished) > 6
+    assert [c for r in rolling.candles for c in r.candles] == finished[-6:]
+
+
+def test_rolling_chart_with_n_1_is_a_chart_of_the_latest_finished_candles(dbn_path):
+    """ the base level of the pyramid: each rolling candle holds one finished candle and shows its values unchanged """
+    chart = Chart(4)
+    finished = []
+    chart.register_callback(lambda candle, chart: finished.append(candle))
+    rolling = RollingChart(1, 5)
+    rolling.attach_to(chart)
+    for sample in marketdata.from_file(dbn_path, duration=60):
+        chart.append(sample)
+    assert [r.candles for r in rolling.candles] == [[c] for c in finished[-5:]]
+    for r, c in zip(rolling.candles, finished[-5:]):
+        assert (r.open, r.high, r.low, r.close, r.volume, r.delta) == (c.open, c.high, c.low, c.close, c.volume, c.delta)
+
+    # the values the chart calculates into its candles are the same as without a rolling chart attached
+    alone = Chart(4)
+    for sample in marketdata.from_file(dbn_path, duration=60):
+        alone.append(sample)
+    keys = ['ema_fast', 'ema_slow', 'swing_low', 'swing_high', 'pivot_low', 'pivot_high', 'poc', 'value_area_low', 'value_area_high']
+    assert [chart[i].to_filtered_dict(keys + ['atr']) for i in range(len(chart))] == \
+           [alone[i].to_filtered_dict(keys + ['atr']) for i in range(len(alone))]
+
+
+def test_rolling_chart_volumes_are_the_profile_of_all_its_candles(dbn_path):
+    """ e.g. the volume profile of the last hour: RollingChart(1, 100) with 36 s candles """
+    chart = Chart(4)
+    finished = []
+    chart.register_callback(lambda candle, chart: finished.append(candle))
+    rolling = RollingChart(3, 2)
+    rolling.attach_to(chart)
+    for sample in marketdata.from_file(dbn_path, duration=60):
+        chart.append(sample)
+    assert profile(rolling.volumes) == profile(sum_of_profiles(finished[-6:]))
+    assert profile(rolling.volumes) != profile(sum_of_profiles(finished[-7:]))   # the dropped candles do not count
 
 
 def test_market_model(dbn_path):
