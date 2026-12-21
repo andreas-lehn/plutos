@@ -403,6 +403,19 @@ def test_chart_callbacks(dbn_path):
     assert Callee.called == False
 
 
+def test_rolling_chart_attached_to_a_chart_gets_its_finished_candles(dbn_path):
+    """ the rolling chart holds the latest n * length finished candles of the chart, oldest first """
+    chart = Chart(4)
+    finished = []
+    chart.register_callback(lambda candle, chart: finished.append(candle))
+    rolling = RollingChart(3, 2)
+    rolling.attach_to(chart)
+    for sample in marketdata.from_file(dbn_path, duration=60):
+        chart.append(sample)
+    assert len(finished) > 6
+    assert [c for r in rolling.candles for c in r.candles] == finished[-6:]
+
+
 def test_market_model(dbn_path):
     reader = marketdata.from_file(dbn_path, duration=60)
     model = MarketModel.default_model()

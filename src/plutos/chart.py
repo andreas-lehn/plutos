@@ -348,6 +348,10 @@ class RollingChart:
             if candle is None:
                 break
 
+    def attach_to(self, chart: 'Chart'):
+        """ pushes every candle the chart finishes """
+        chart.register_callback(lambda candle, _: self.push(candle))
+
     def __len__(self) -> int:
         return len(self._candles)
 
