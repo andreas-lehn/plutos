@@ -2,7 +2,9 @@ import numpy as np
 import pytest
 
 from plutos.sample import VolumeProfile
-from plutos.hephaistos.pyramid import profile_bins
+from plutos.chart import Candle, RollingChart
+from plutos import marketdata
+from plutos.hephaistos.pyramid import profile_bins, sequence, SEQUENCE_COLUMNS, ORDER_COLUMNS
 
 
 def make_profile(trades: list[tuple[int, int, int]]) -> VolumeProfile:
@@ -48,3 +50,77 @@ def test_profile_bins_need_an_odd_number_of_bins_and_ticks(n, width):
     """ odd, so that the center bin is centered on the center price """
     with pytest.raises(ValueError):
         profile_bins(VolumeProfile(), center=1000, n=n, width=width)
+
+
+def make_candle(index: int, trades: list[tuple[int, int, int]], orders: list[tuple[str, int, int]] = (), size: int = 4) -> Candle:
+    """ a candle with one sample per trade (price, volume, delta) and the orders (side, contracts, spread) in its first sample """
+    candle = Candle(size=size)
+    for i, (price, volume, delta) in enumerate(trades):
+        sample = marketdata.make_sample('2026-10-15', index * size + i, price, [])
+        sample.volumes.add_trade(price, volume, delta)
+        if i == 0:
+            for side, contracts, spread in orders:
+                sample.orders.add_order(side, contracts, spread)
+        candle.append(sample)
+    return candle
+
+
+def rolling_chart(n: int, candles: list[Candle]) -> RollingChart:
+    chart = RollingChart(n, len(candles) // n)
+    for candle in candles:
+        chart.push(candle)
+    return chart
+
+
+def test_sequence_scales_the_prices_to_the_span_of_the_window():
+    """ 0 = lowest low, 1 = highest high of the window; volume and delta unscaled """
+    candles = [make_candle(0, [(100, 1, 1), (104, 2, -2)]),    # open 100, high 104, low 100, close 104
+               make_candle(1, [(102, 3, 3), (96, 4, 0)]),      # open 102, high 102, low 96, close 96
+               make_candle(2, [(98, 5, -5), (112, 6, 6)])]     # open 98, high 112, low 98, close 112
+    seq, span = sequence(rolling_chart(1, candles))
+    assert span == 16
+    assert SEQUENCE_COLUMNS == ['open', 'high', 'low', 'close', 'volume', 'delta']
+    assert seq.tolist() == [[4/16, 8/16, 4/16, 8/16, 3, -1],
+                            [6/16, 6/16, 0, 0, 7, 3],
+                            [2/16, 1, 2/16, 1, 11, 1]]
+
+
+def test_sequence_of_longer_rolling_candles():
+    """ each row is a rolling candle: open of its oldest, close of its newest candle """
+    candles = [make_candle(i, [(100 + i, 1, 1)]) for i in range(4)]
+    seq, span = sequence(rolling_chart(2, candles))
+    assert span == 3
+    assert seq.tolist() == [[0, 1/3, 0, 1/3, 2, 2],
+                            [2/3, 1, 2/3, 1, 2, 2]]
+
+
+def test_sequence_with_the_order_flow_of_each_rolling_candle():
+    candles = [make_candle(0, [(100, 1, 1)], [('B', 3, 1), ('A', 7, 2)]),
+               make_candle(1, [(101, 1, 1)], [('B', 9, 4), ('A', 1, None)]),
+               make_candle(2, [(102, 1, 1)], [])]                  # no orders: no mean spread
+    seq, _ = sequence(rolling_chart(1, candles), orders=True)
+    assert ORDER_COLUMNS == ['orders_buy', 'orders_sell', 'max_order_buy', 'max_order_sell', 'spread_mean', 'spread_max']
+    assert seq.shape == (3, len(SEQUENCE_COLUMNS) + len(ORDER_COLUMNS))
+    assert seq[:, len(SEQUENCE_COLUMNS):].tolist() == [[1, 1, 3, 7, 1.5, 2],
+                                                       [1, 1, 9, 1, 4, 4],
+                                                       [0, 0, 0, 0, 0, 0]]
+
+
+def test_sequence_sums_the_order_flow_over_the_candles_of_a_rolling_candle():
+    candles = [make_candle(0, [(100, 1, 1)], [('B', 3, 1)]), make_candle(1, [(101, 1, 1)], [('B', 9, 3)])]
+    seq, _ = sequence(rolling_chart(2, candles), orders=True)
+    assert seq[0, len(SEQUENCE_COLUMNS):].tolist() == [2, 0, 9, 0, 2, 3]
+
+
+def test_sequence_without_span_puts_the_prices_in_the_middle():
+    candles = [make_candle(i, [(100, 1, 0)]) for i in range(2)]
+    seq, span = sequence(rolling_chart(1, candles))
+    assert span == 0
+    assert seq[:, :4].tolist() == [[0.5] * 4] * 2
+
+
+def test_sequence_needs_a_full_rolling_chart():
+    chart = RollingChart(1, 3)
+    chart.push(make_candle(0, [(100, 1, 0)]))
+    with pytest.raises(ValueError):
+        sequence(chart)

@@ -7,7 +7,8 @@
 
 import numpy as np
 
-from ..sample import VolumeProfile
+from ..sample import VolumeProfile, OrderFlow
+from ..chart import RollingChart
 
 PROFILE_BINS  = 45  # number of price bins of the volume profile, odd: the middle bin holds the close
 PROFILE_WIDTH = 9   # ticks per price bin, odd: the middle bin is centered on the close
@@ -31,3 +32,36 @@ def profile_bins(profile: VolumeProfile, center: int, n: int = PROFILE_BINS, wid
         bins[i, 0] += profile[price]
         bins[i, 1] += profile.delta_at(price)
     return bins
+
+
+SEQUENCE_COLUMNS = ['open', 'high', 'low', 'close', 'volume', 'delta']
+ORDER_COLUMNS    = ['orders_buy', 'orders_sell', 'max_order_buy', 'max_order_sell', 'spread_mean', 'spread_max']
+
+
+def sequence(chart: RollingChart, orders: bool = False) -> tuple[np.ndarray, int]:
+    """ the rolling candles of a full chart as rows, oldest first, and the span of the window in ticks
+
+    Columns: SEQUENCE_COLUMNS, with orders=True followed by ORDER_COLUMNS.
+    Open, high, low and close are scaled to the window: 0 = its lowest low, 1 = its highest high
+    (all 0.5 if the window has no span), so that a pattern looks the same on every time scale.
+    Volume, delta and the order flow stay unscaled: they are normalized when training.
+    The order flow of a rolling candle is the sum of the order flows of its candles;
+    the mean spread is 0 if there were no orders.
+    """
+    if not chart.is_full:
+        raise ValueError("sequence(): the rolling chart is not full yet")
+    rolling = chart.candles
+    low, high = min(r.low for r in rolling), max(r.high for r in rolling)
+    span = high - low
+    scale = (lambda p: (p - low) / span) if span else (lambda p: 0.5)
+    rows = []
+    for r in rolling:
+        row = [scale(r.open), scale(r.high), scale(r.low), scale(r.close), r.volume, r.delta]
+        if orders:
+            flow = OrderFlow()
+            for candle in r.candles:
+                flow += candle.orders
+            row += [flow.orders_buy, flow.orders_sell, flow.max_order_buy, flow.max_order_sell,
+                    flow.spread_mean or 0, flow.spread_max]
+        rows.append(row)
+    return np.array(rows, dtype=float), span
