@@ -19,6 +19,7 @@ dependencies = [
     "websockets>=17.3",
     "asyncio>=4.0.0",
     "scikit-learn>=1.9.1",
+    "torch>=2.16",
 ]
 
 [dependency-groups]

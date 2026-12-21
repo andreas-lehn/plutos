@@ -1,0 +1,92 @@
+#
+# hephaistos/tcn.py
+#
+# The network of the pattern recognition (N038): a temporal convolutional network (TCN)
+# for each level of the pyramid, a convolution over the price bins of the volume profile and a common head.
+#
+
+import torch
+from torch import nn
+
+
+class CausalConv1d(nn.Conv1d):
+    """ a 1d convolution that only sees the past: padded on the left, the output at t depends on t, t-d, t-2d, ... """
+
+    def __init__(self, in_channels: int, out_channels: int, kernel_size: int, dilation: int = 1):
+        super().__init__(in_channels, out_channels, kernel_size, dilation=dilation)
+        self.left = (kernel_size - 1) * dilation
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return super().forward(nn.functional.pad(x, (self.left, 0)))
+
+
+class TemporalBlock(nn.Module):
+    """ two causal convolutions with ReLU and dropout, plus a residual connection (the block learns a correction) """
+
+    def __init__(self, in_channels: int, out_channels: int, dilation: int, kernel_size: int = 3, dropout: float = 0.1):
+        super().__init__()
+        self.net = nn.Sequential(
+            CausalConv1d(in_channels, out_channels, kernel_size, dilation), nn.ReLU(), nn.Dropout(dropout),
+            CausalConv1d(out_channels, out_channels, kernel_size, dilation), nn.ReLU(), nn.Dropout(dropout))
+        self.residual = nn.Conv1d(in_channels, out_channels, 1) if in_channels != out_channels else nn.Identity()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return torch.relu(self.net(x) + self.residual(x))
+
+
+class SequenceBranch(nn.Module):
+    """ a level of the pyramid: input (batch, time, features), output the state at the last time step (batch, channels)
+
+    Two blocks with dilation 1 and 2 and kernel 3 see 13 time steps: the whole window of 9 candles.
+    """
+
+    def __init__(self, in_channels: int, channels: int = 32, dilations: tuple[int, ...] = (1, 2), dropout: float = 0.1):
+        super().__init__()
+        blocks, c = [], in_channels
+        for d in dilations:
+            blocks.append(TemporalBlock(c, channels, d, dropout=dropout))
+            c = channels
+        self.blocks = nn.Sequential(*blocks)
+
+    def sequence(self, x: torch.Tensor) -> torch.Tensor:
+        """ the outputs at every time step (batch, channels, time) """
+        return self.blocks(x.transpose(1, 2))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.sequence(x)[..., -1]
+
+
+class ProfileBranch(nn.Module):
+    """ the volume profile: input (batch, bins, features), output (batch, channels)
+
+    The axis is the price, not the time: the convolutions are symmetric, above and below the close are equal.
+    The profile is only pooled from 45 to 15 positions, so that the position of a plateau relative to the close is kept.
+    """
+
+    def __init__(self, in_channels: int, bins: int, channels: int = 32, pool: int = 3, dropout: float = 0.1):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Conv1d(in_channels, 16, 5, padding=2), nn.ReLU(),
+            nn.Conv1d(16, channels, 5, padding=2), nn.ReLU(),
+            nn.MaxPool1d(pool), nn.Flatten(), nn.Dropout(dropout),
+            nn.Linear(channels * (bins // pool), channels), nn.ReLU())
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.net(x.transpose(1, 2))
+
+
+class PyramidTCN(nn.Module):
+    """ the pattern recognition: short and long level, volume profile and the two spans -> one logit per class """
+
+    def __init__(self, short_features: int = 12, long_features: int = 6, profile_features: int = 2, bins: int = 45,
+                 channels: int = 32, hidden: int = 64, classes: int = 4, dropout: float = 0.1):
+        super().__init__()
+        self.short = SequenceBranch(short_features, channels, dropout=dropout)
+        self.long = SequenceBranch(long_features, channels, dropout=dropout)
+        self.profile = ProfileBranch(profile_features, bins, channels, dropout=dropout)
+        self.head = nn.Sequential(
+            nn.Linear(3 * channels + 2, hidden), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(hidden, classes))
+
+    def forward(self, short: torch.Tensor, long: torch.Tensor, profile: torch.Tensor, spans: torch.Tensor) -> torch.Tensor:
+        return self.head(torch.cat([self.short(short), self.long(long), self.profile(profile), spans], dim=1))
