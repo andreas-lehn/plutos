@@ -4,7 +4,7 @@ import pytest
 import numpy as np
 
 from plutos.trade import Trade
-from plutos.sample import VolumeProfile, Sample, SampleReader
+from plutos.sample import VolumeProfile, Sample, SampleReader, OrderFlow
 
 @pytest.fixture
 def csv_path():
@@ -382,3 +382,32 @@ def test_VolumeProfile_copy_keeps_the_deltas():
     profile.add_trade(100, 5, -5)
     copy = profile.copy()
     assert (copy.volume, copy.delta, copy.delta_at(100)) == (5, -5, -5)
+
+
+def test_OrderFlow_add_order():
+    orders = OrderFlow()
+    orders.add_order('B', 3, 1)
+    orders.add_order('B', 5, 2)
+    orders.add_order('A', 2, None)      # spread unknown
+    orders.add_order('N', 10, 7)        # no aggressor: ignored, also its spread
+    assert (orders.orders_buy, orders.max_order_buy) == (2, 5)
+    assert (orders.orders_sell, orders.max_order_sell) == (1, 2)
+    assert (orders.spread_mean, orders.spread_max) == (1.5, 2)    # mean of the two known spreads 1 and 2
+
+
+def test_OrderFlow_spread_mean_is_None_without_spreads():
+    assert OrderFlow().spread_mean is None
+
+
+def test_OrderFlow_adds_up():
+    """ the order flow of two parts is the order flow of all their orders """
+    a, b, all_orders = OrderFlow(), OrderFlow(), OrderFlow()
+    for part, side, contracts, spread in [(a, 'B', 4, 1), (a, 'A', 1, 3), (b, 'B', 7, 2), (b, 'A', 2, None), (b, 'A', 9, 1)]:
+        part.add_order(side, contracts, spread)
+        all_orders.add_order(side, contracts, spread)
+    a += b
+    assert a == all_orders
+
+
+def test_Sample_has_an_empty_order_flow_by_default():
+    assert Sample(0, VolumeProfile()).orders == OrderFlow()

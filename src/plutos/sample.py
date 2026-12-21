@@ -265,16 +265,82 @@ class VolumeProfile():
         )
 
 
-class Sample:
-    """ a Sample associates a volume profile with a timestamp
-    
-    timestamp is the timestamp of the latest trade in the volume profile
+class OrderFlow:
+    """ statistics of the aggressor orders of a period
+
+    An order is the set of trades with the same ts_event and sequence number: an aggressor order
+    that sweeps several prices is split into one trade per price. Only orders of an aggressive buyer
+    ('B') or seller ('A') are counted, orders without aggressor ('N') are ignored.
+
+    'Order' means the part of an order that is executed immediately by the aggressor. The data does not
+    show the rest of a partly executed limit order: it waits passively in the book and is executed later
+    by trades of the other side.
+
+    The spread (ask - bid in ticks) is the one of the quote (best bid and offer) immediately before the order.
+    All trades of an order carry the same quote, so each order counts with one spread.
+
+    Order flows add up: counts and sums are added, maxima are maximized. So the order flow of
+    a candle is the sum of the order flows of its samples.
     """
 
-    def __init__(self, timestamp: int = 0, volumes: VolumeProfile = None):
+    def __init__(self):
+        self.orders_buy = 0         # number of orders of aggressive buyers
+        self.orders_sell = 0        # number of orders of aggressive sellers
+        self.max_order_buy = 0      # contracts of the largest buy order
+        self.max_order_sell = 0     # contracts of the largest sell order
+        self._spread_sum = 0        # sum of the spreads of the orders with a valid spread
+        self._spread_count = 0      # number of orders with a valid spread
+        self.spread_max = 0         # largest spread
+
+    def add_order(self, side: str, contracts: int, spread: int | None):
+        """ adds an order: side of the aggressor, its contracts, the spread in ticks before it (None: unknown) """
+        if side == 'B':
+            self.orders_buy += 1
+            self.max_order_buy = max(self.max_order_buy, contracts)
+        elif side == 'A':
+            self.orders_sell += 1
+            self.max_order_sell = max(self.max_order_sell, contracts)
+        else:
+            return
+        if spread is not None:
+            self._spread_sum += spread
+            self._spread_count += 1
+            self.spread_max = max(self.spread_max, spread)
+
+    @property
+    def spread_mean(self) -> float | None:
+        """ mean spread of the orders in ticks, None if no spread is known """
+        return self._spread_sum / self._spread_count if self._spread_count else None
+
+    def __iadd__(self, other):
+        self.orders_buy += other.orders_buy
+        self.orders_sell += other.orders_sell
+        self.max_order_buy = max(self.max_order_buy, other.max_order_buy)
+        self.max_order_sell = max(self.max_order_sell, other.max_order_sell)
+        self._spread_sum += other._spread_sum
+        self._spread_count += other._spread_count
+        self.spread_max = max(self.spread_max, other.spread_max)
+        return self
+
+    def __eq__(self, other):
+        return isinstance(other, OrderFlow) and vars(self) == vars(other)
+
+    def __repr__(self): # pragma: no cover
+        return 'OrderFlow(' + ','.join(f'{k}:{v}' for k, v in vars(self).items()) + ')'
+
+
+class Sample:
+    """ a Sample associates a volume profile with a timestamp
+
+    timestamp is the timestamp of the latest trade in the volume profile
+    orders are the statistics of the aggressor orders in the sample
+    """
+
+    def __init__(self, timestamp: int = 0, volumes: VolumeProfile = None, orders: OrderFlow = None):
         self.timestamp = timestamp
         self.index = 0 # index of the sample in its CME session
         self.volumes = volumes
+        self.orders = orders if orders is not None else OrderFlow()
 
     @property
     def low(self) -> int:

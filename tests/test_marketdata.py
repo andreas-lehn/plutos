@@ -18,6 +18,12 @@ def dbn_path():
     return Path(__file__).resolve().parent / "test_trades.dbn"
 
 
+@pytest.fixture
+def tbbo_path():
+    """ first 3000 trades of the session 2026-10-02 with the best bid and offer (TBBO) """
+    return Path(__file__).resolve().parent / "test_tbbo.dbn"
+
+
 def test_parse_path():
     parts = marketdata.parse_path("/data/bento/MNQZ6_2026-10-26_trades.dbn")
     assert parts["parent"] == Path("/data/bento")
@@ -136,6 +142,64 @@ def test_sample_builder_delta(dbn_path):
 ])
 def test_aggressor_delta(side, volume, delta):
     assert marketdata.aggressor_delta(side, volume) == delta
+
+
+def quote(bid_px: int, ask_px: int):
+    """ a TBBO record with the given best bid and offer """
+    return SimpleNamespace(levels=[SimpleNamespace(bid_px=bid_px, ask_px=ask_px)])
+
+
+TICK = 250_000_000
+
+
+@pytest.mark.parametrize('record, spread', [
+    (quote(100 * TICK, 101 * TICK), 1),
+    (quote(100 * TICK, 102 * TICK), 2),
+    (quote(100 * TICK, 100 * TICK), None),          # ask not above the bid
+    (quote(102 * TICK, 100 * TICK), None),          # crossed quote at the start of a session
+    (quote(db.UNDEF_PRICE, 100 * TICK), None),      # missing bid
+    (quote(100 * TICK, db.UNDEF_PRICE), None),      # missing ask
+    (SimpleNamespace(), None),                      # trades schema: no quote
+])
+def test_quote_spread(record, spread):
+    assert marketdata.quote_spread(record) == spread
+
+
+def test_sample_builder_orders(tbbo_path):
+    """ order flow of each sample, compared with an independent computation with pandas """
+    trades = pd.DataFrame([{
+        "second": record.ts_event // 10**9,
+        "order": (record.ts_event, record.sequence),
+        "side": record.side,
+        "size": record.size,
+        "bid": record.levels[0].bid_px,
+        "ask": record.levels[0].ask_px,
+    } for record in db.DBNStore.from_file(tbbo_path)])
+    orders = trades.groupby("order").agg(second=("second", "first"), side=("side", "first"), size=("size", "sum"),
+                                         bid=("bid", "first"), ask=("ask", "first"))
+    assert (trades.groupby("order").side.nunique() == 1).all()
+    orders = orders[orders.side.isin(['A', 'B'])]
+    valid = (orders.ask > orders.bid) & (orders.bid != db.UNDEF_PRICE) & (orders.ask != db.UNDEF_PRICE)
+    orders["spread"] = ((orders.ask - orders.bid) // TICK).where(valid)
+    assert (trades.groupby("order").size() > 1).any()     # the test data contains orders over several prices
+
+    samples = list(marketdata.from_file(tbbo_path))
+    assert sum(s.orders.orders_buy + s.orders.orders_sell for s in samples) == len(orders)
+    for sample in samples:
+        ref = orders[orders.second == math.floor(sample.timestamp)]
+        buy, sell = ref[ref.side == 'B'], ref[ref.side == 'A']
+        o = sample.orders
+        assert (o.orders_buy, o.orders_sell) == (len(buy), len(sell))
+        assert (o.max_order_buy, o.max_order_sell) == (buy["size"].max() if len(buy) else 0, sell["size"].max() if len(sell) else 0)
+        assert o.spread_mean == (pytest.approx(ref.spread.mean()) if ref.spread.count() else None)
+        assert o.spread_max == (ref.spread.max() if ref.spread.count() else 0)
+
+
+def test_sample_builder_without_quotes(dbn_path):
+    """ trades schema: orders are counted, the spread is unknown """
+    samples = list(marketdata.from_file(dbn_path))
+    assert sum(s.orders.orders_buy + s.orders.orders_sell for s in samples) > 0
+    assert all(s.orders.spread_mean is None for s in samples)
 
 
 def test_sample_builder_with_range(dbn_path):

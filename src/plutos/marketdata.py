@@ -67,6 +67,20 @@ def aggressor_delta(side: str, volume: int) -> int:
     return 0
 
 
+def quote_spread(record) -> int | None:
+    """ spread (ask - bid in ticks) of the best bid and offer immediately before the trade
+
+    None if the record has no quote (trades schema) or the quote is not valid:
+    a missing price or an ask not above the bid (happens at the start of a session).
+    """
+    if not hasattr(record, 'levels'):
+        return None
+    quote = record.levels[0]
+    if quote.bid_px == db.UNDEF_PRICE or quote.ask_px == db.UNDEF_PRICE or quote.ask_px <= quote.bid_px:
+        return None
+    return (quote.ask_px - quote.bid_px) // 250_000_000
+
+
 class SampleBuilder:
     """ builds 1 sec samples from databento records """
 
@@ -95,6 +109,14 @@ class SampleBuilder:
         self.timestamp_offset: int = 0
         self.timestamp: int = None
         self.sample = None
+        self.order = None   # order under construction: [(ts_event, sequence), side, contracts, spread]
+
+    def _close_order(self):
+        """ adds the order under construction to the current sample """
+        if self.order is not None:
+            _, side, contracts, spread = self.order
+            self.sample.orders.add_order(side, contracts, spread)
+            self.order = None
 
     def __iter__(self):
         """ iterates of the trades and yields samples """
@@ -114,6 +136,13 @@ class SampleBuilder:
                 continue
             elif timestamp > self.end_offset:
                 return
+
+            # the trades of an order follow each other and have the same ts_event and sequence.
+            # Both are needed: the sequence numbers the messages of the exchange, one message may contain
+            # several orders with different ts_event, and orders with the same ts_event may have different sequences.
+            key = (record.ts_event, record.sequence)
+            if self.order is not None and self.order[0] != key:
+                self._close_order() # complete, it belongs to the current sample because of its ts_event
 
             if self.sample is None:
                 # this is the first sample sample of the candle
@@ -137,9 +166,14 @@ class SampleBuilder:
                 self.timestamp = timestamp
                 self.sample = Sample(rec_stamp, VolumeProfile())
 
+            if self.order is None:
+                self.order = [key, record.side, 0, quote_spread(record)]
+            self.order[2] += volume
             self.sample.volumes.add_trade(price, volume, aggressor_delta(record.side, volume))
             self.sample.timestamp = max(self.sample.timestamp, rec_stamp) # timestamp of the sample is the timestamp of the last trade in the sample
 
+        if self.sample is not None:
+            self._close_order()
         if self.sample and self.sample.volumes.volume > 0:
             # there is a sample left...
             self.sample.index = cme.sample_index(self.sample.timestamp)
@@ -149,6 +183,7 @@ class SampleBuilder:
         self.timestamp_offset: int = 0
         self.timestamp: int = None
         self.sample = None
+        self.order = None
 
 
 def from_file(file: str | Path, start: int = 0, duration: int = SECONDS_OF_DAY) -> SampleBuilder:
