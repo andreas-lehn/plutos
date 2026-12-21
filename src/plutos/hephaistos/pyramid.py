@@ -8,6 +8,7 @@
 from dataclasses import dataclass
 
 import numpy as np
+import pandas as pd
 
 from ..sample import VolumeProfile, OrderFlow
 from ..chart import Chart, RollingChart
@@ -111,3 +112,59 @@ class Pyramid:
         long, long_span = sequence(self.long)
         return PyramidInput(latest.index, short, short_span, long, long_span,
                             profile_bins(self.hour.volumes, latest.close, *self._profile))
+
+
+# forward label (N038): what happens in the next HORIZON candles after a candle
+HORIZON      = 5
+MOVE         = 0.6    # up / down: fitted move over the future window of at least this share of its span ...
+DEV          = 0.18   # ... and a deviation from the fitted line of at most this share of its span
+SIDE_MOVE    = 0.3    # side: fitted move below this share of the span ...
+SIDE_RATIO   = 1.0    # ... and a future span not wider than this multiple of the span of as many candles before
+LABELS       = ['none', 'up', 'down', 'side']    # the label is the index in this list
+NO_LABEL     = -1     # candles without enough past or future
+
+
+def shape(close: np.ndarray, high: np.ndarray, low: np.ndarray) -> tuple[float, float, int]:
+    """ shape of a window: (move, dev, span)
+
+    move: slope of the least-squares line through the closes times the window length, relative to the span,
+          about +1 for a straight rise over the whole span, about 0 for no direction
+    dev:  standard deviation of the closes from that line relative to the span: small for a calm trend or a narrow band
+    span: highest high - lowest low of the window; move and dev are 0 without a span
+    """
+    span = high.max() - low.min()
+    if span <= 0:
+        return 0.0, 0.0, span
+    x = np.arange(len(close)) - (len(close) - 1) / 2
+    slope = (x * (close - close.mean())).sum() / (x * x).sum()
+    resid = close - close.mean() - slope * x
+    return float(slope * (len(close) - 1) / span), float(resid.std() / span), span
+
+
+def forward_labels(candles: list, horizon: int = HORIZON) -> pd.DataFrame:
+    """ the forward label of every candle of a day, with the values it is decided on (N038)
+
+    Future window of candle t: the close of t and the candles t+1 .. t+horizon (offline only, it needs the future).
+    Past window: the candles t-horizon+1 .. t, only for the span. Candles without enough past or future get NO_LABEL.
+    """
+    rows = []
+    for t, candle in enumerate(candles):
+        if t < horizon - 1 or t + horizon >= len(candles):
+            rows.append((candle.index, np.nan, np.nan, np.nan, np.nan, np.nan, NO_LABEL))
+            continue
+        future, past = candles[t + 1:t + horizon + 1], candles[t - horizon + 1:t + 1]
+        move, dev, span = shape(np.array([candle.close] + [c.close for c in future]),
+                                np.array([candle.close] + [c.high for c in future]),
+                                np.array([candle.close] + [c.low for c in future]))
+        past_span = max(c.high for c in past) - min(c.low for c in past)
+        ratio = span / past_span if past_span else (np.inf if span else 1.0)
+        if move >= MOVE and dev <= DEV:
+            label = LABELS.index('up')
+        elif move <= -MOVE and dev <= DEV:
+            label = LABELS.index('down')
+        elif abs(move) < SIDE_MOVE and ratio <= SIDE_RATIO:
+            label = LABELS.index('side')
+        else:
+            label = LABELS.index('none')
+        rows.append((candle.index, move, dev, span, past_span, ratio, label))
+    return pd.DataFrame(rows, columns=['index', 'move', 'dev', 'span', 'past_span', 'ratio', 'label'])

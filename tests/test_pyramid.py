@@ -5,7 +5,9 @@ from pathlib import Path
 from plutos.sample import VolumeProfile
 from plutos.chart import Candle, Chart, RollingChart
 from plutos import marketdata
+from types import SimpleNamespace
 from plutos.hephaistos.pyramid import profile_bins, sequence, SEQUENCE_COLUMNS, ORDER_COLUMNS, Pyramid
+from plutos.hephaistos.pyramid import shape, forward_labels, LABELS, NO_LABEL
 
 
 def make_profile(trades: list[tuple[int, int, int]]) -> VolumeProfile:
@@ -161,3 +163,55 @@ def test_pyramid_input_is_the_input_of_the_latest_finished_candle(tbbo_path):
     assert x.profile.tolist() == profile_bins(pyramid.hour.volumes, candle.close, 5, 3).tolist()
     assert (x.short.shape, x.long.shape, x.profile.shape) == ((3, 12), (3, 6), (5, 2))
     assert x.short[-1, SEQUENCE_COLUMNS.index('close')] * x.short_span + min(c.low for c in pyramid.short.candles) == candle.close
+
+
+T = np.linspace(0, 2 * np.pi, 21)
+
+
+@pytest.mark.parametrize("closes, move, dev", [
+    (T, 1.0, 0.0),                          # straight line up
+    (-T, -1.0, 0.0),                        # straight line down
+    (np.sin(T / 4), 1.04, 0.07),            # quarter sine: a curved, but clear trend
+    (np.sin(T), -0.82, 0.24),               # full sine: the line slopes down, but the deviation is big
+])
+def test_shape_of_closes_relative_to_their_span(closes, move, dev):
+    m, d, span = shape(closes, closes, closes)
+    assert (m, d) == (pytest.approx(move, abs=0.01), pytest.approx(dev, abs=0.01))
+    assert span == pytest.approx(closes.max() - closes.min())
+
+
+def test_shape_uses_highs_and_lows_for_the_span():
+    m, d, span = shape(np.array([0, 1, 2]), np.array([1, 2, 6]), np.array([-2, 0, 1]))
+    assert span == 8
+    assert (m, d) == (pytest.approx(2 / 8), pytest.approx(0))
+
+
+def test_shape_without_span_is_flat():
+    assert shape(np.array([5, 5, 5]), np.array([5, 5, 5]), np.array([5, 5, 5])) == (0.0, 0.0, 0)
+
+
+def candles_from_closes(closes: list[int]) -> list:
+    """ candles with high = low = close: the label only needs index, high, low and close """
+    return [SimpleNamespace(index=i, high=c, low=c, close=c) for i, c in enumerate(closes)]
+
+
+def test_forward_labels_look_at_the_next_candles():
+    """ horizon 2: candle t is labelled by the closes t, t+1, t+2 and compared with the span of t-1, t """
+    closes = [100, 100,  100, 110, 118,  120, 121, 120,  120, 140, 100,  100, 90, 80,  80]
+    labels = forward_labels(candles_from_closes(closes), horizon=2)
+    assert LABELS == ['none', 'up', 'down', 'side']
+    assert labels.columns.tolist() == ['index', 'move', 'dev', 'span', 'past_span', 'ratio', 'label']
+    by_index = dict(zip(labels['index'], labels.label))
+    assert by_index[0] == NO_LABEL                  # no past
+    assert by_index[2] == LABELS.index('up')        # 100 110 118
+    assert by_index[5] == LABELS.index('side')      # 120 121 120, not wider than 118 120 before
+    assert by_index[8] == LABELS.index('none')      # 120 140 100: big deviation
+    assert by_index[11] == LABELS.index('down')     # 100 90 80
+    assert by_index[13] == NO_LABEL and by_index[14] == NO_LABEL     # no future
+
+
+def test_forward_labels_side_needs_a_future_not_wider_than_the_past():
+    closes = [100, 100, 100, 104, 100, 100]          # 100 104 100: flat, but wider than the 100 100 before
+    labels = forward_labels(candles_from_closes(closes), horizon=2)
+    assert labels.set_index('index').label[2] == LABELS.index('none')
+    assert labels.set_index('index').ratio[2] == np.inf
