@@ -416,6 +416,28 @@ def test_rolling_chart_attached_to_a_chart_gets_its_finished_candles(dbn_path):
     assert [c for r in rolling.candles for c in r.candles] == finished[-6:]
 
 
+def test_rolling_chart_with_n_1_is_a_chart_of_the_latest_finished_candles(dbn_path):
+    """ the base level of the pyramid: each rolling candle holds one finished candle and shows its values unchanged """
+    chart = Chart(4)
+    finished = []
+    chart.register_callback(lambda candle, chart: finished.append(candle))
+    rolling = RollingChart(1, 5)
+    rolling.attach_to(chart)
+    for sample in marketdata.from_file(dbn_path, duration=60):
+        chart.append(sample)
+    assert [r.candles for r in rolling.candles] == [[c] for c in finished[-5:]]
+    for r, c in zip(rolling.candles, finished[-5:]):
+        assert (r.open, r.high, r.low, r.close, r.volume, r.delta) == (c.open, c.high, c.low, c.close, c.volume, c.delta)
+
+    # the values the chart calculates into its candles are the same as without a rolling chart attached
+    alone = Chart(4)
+    for sample in marketdata.from_file(dbn_path, duration=60):
+        alone.append(sample)
+    keys = ['ema_fast', 'ema_slow', 'swing_low', 'swing_high', 'pivot_low', 'pivot_high', 'poc', 'value_area_low', 'value_area_high']
+    assert [chart[i].to_filtered_dict(keys + ['atr']) for i in range(len(chart))] == \
+           [alone[i].to_filtered_dict(keys + ['atr']) for i in range(len(alone))]
+
+
 def test_market_model(dbn_path):
     reader = marketdata.from_file(dbn_path, duration=60)
     model = MarketModel.default_model()
