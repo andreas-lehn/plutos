@@ -2,7 +2,7 @@ from pathlib import Path
 import pytest
 
 from plutos.trade import Trade
-from plutos.sample import VolumeProfile, Sample
+from plutos.sample import VolumeProfile, Sample, OrderFlow
 from plutos.chart import Candle, Chart, MarketModel, SwingFilter
 from plutos import marketdata
 
@@ -157,6 +157,22 @@ def test_candle_delta_is_the_sum_of_its_samples():
         candle.append(sample)
     assert (candle.volume, candle.delta) == (14, -1)
     assert candle.to_filtered_dict(['volume', 'delta']) == {'volume': 14, 'delta': -1}
+
+
+def test_candle_orders_are_the_sum_of_its_samples():
+    """ the order flow of a candle adds up the order flows of its samples """
+    orders = [(16, [('B', 3, 1), ('A', 7, 2)]), (17, [('B', 9, 4), ('A', 1, None)])]
+    expected = OrderFlow()
+    candle = Candle(size=4)
+    for index, sample_orders in orders:
+        sample = marketdata.make_sample('2026-10-15', index, 100, [1])
+        for side, contracts, spread in sample_orders:
+            sample.orders.add_order(side, contracts, spread)
+            expected.add_order(side, contracts, spread)
+        candle.append(sample)
+    assert candle.orders == expected
+    assert (candle.orders.orders_buy, candle.orders.max_order_buy, candle.orders.spread_max) == (2, 9, 4)
+    assert candle.orders.spread_mean == pytest.approx(7 / 3)
 
 
 def test_candle_to_dict(some_samples):
