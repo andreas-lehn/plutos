@@ -3,7 +3,7 @@ import pytest
 
 from plutos.trade import Trade
 from plutos.sample import VolumeProfile, Sample, OrderFlow
-from plutos.chart import Candle, Chart, MarketModel, SwingFilter
+from plutos.chart import Candle, Chart, MarketModel, SwingFilter, RollingCandle
 from plutos import marketdata
 
 
@@ -173,6 +173,52 @@ def test_candle_orders_are_the_sum_of_its_samples():
     assert candle.orders == expected
     assert (candle.orders.orders_buy, candle.orders.max_order_buy, candle.orders.spread_max) == (2, 9, 4)
     assert candle.orders.spread_mean == pytest.approx(7 / 3)
+
+
+def make_candle(index: int, trades: list[tuple[int, int, int]], size: int = 4) -> Candle:
+    """ a candle with one sample per trade (price, volume, delta): open is the first price, close the last """
+    candle = Candle(size=size)
+    for i, (price, volume, delta) in enumerate(trades):
+        sample = marketdata.make_sample('2026-10-15', index * size + i, price, [])
+        sample.volumes.add_trade(price, volume, delta)
+        candle.append(sample)
+    return candle
+
+
+def test_rolling_candle_pushes_out_the_oldest_candle_when_full():
+    candles = [make_candle(i, [(100 + i, 1, 0)]) for i in range(4)]
+    rolling = RollingCandle(3)
+    assert [rolling.push(c) for c in candles] == [None, None, None, candles[0]]
+    assert rolling.candles == candles[1:]
+    assert rolling.is_full
+
+
+def test_rolling_candle_is_not_full_before_n_candles():
+    rolling = RollingCandle(3)
+    rolling.push(make_candle(0, [(100, 1, 0)]))
+    assert len(rolling) == 1
+    assert not rolling.is_full
+
+
+def test_rolling_candle_properties_come_from_its_candles():
+    """ open of the oldest, close of the newest, extremes and sums over all candles """
+    rolling = RollingCandle(3)
+    rolling.push(make_candle(0, [(100, 1, 1), (103, 2, 0)]))   # dropped by the push of the 4th candle
+    rolling.push(make_candle(1, [(102, 3, 3), (98, 4, -4)]))
+    rolling.push(make_candle(2, [(97, 5, -5), (105, 6, 6)]))
+    rolling.push(make_candle(3, [(101, 7, 7), (99, 8, -2)]))
+    assert (rolling.open, rolling.high, rolling.low, rolling.close) == (102, 105, 97, 99)
+    assert (rolling.volume, rolling.delta) == (33, 5)
+
+
+def test_rolling_candle_without_candles_has_no_prices():
+    rolling = RollingCandle(3)
+    assert (rolling.open, rolling.high, rolling.low, rolling.close, rolling.volume, rolling.delta) == (None, None, None, None, 0, 0)
+
+
+def test_rolling_candle_needs_at_least_one_candle():
+    with pytest.raises(ValueError):
+        RollingCandle(0)
 
 
 def test_candle_to_dict(some_samples):
