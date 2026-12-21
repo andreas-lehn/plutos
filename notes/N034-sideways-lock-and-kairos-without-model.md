@@ -148,3 +148,69 @@ Schlussfolgerung
  * **Neue Messlatte:** Jedes Modell und jede Regel muss Kairos ohne Modell schlagen.
  * **Die Positionsgröße verschlechtert das Ergebnis.** Warum, ist noch zu klären.
  * Die Testtage sind verbraucht. Die nächste unabhängige Prüfung ist erst mit neuen Tagen möglich.
+
+
+Überprüfung auf dem Jahr 2026
+-------------------------------
+
+Mit dem Databento-Abo haben wir das Jahr 2026 als TBBO geladen (siehe [N037](N037-contract-roll-and-data-quality.md)).
+Geprüft wurde auf 189 neuen Tagen: ohne die 44 Tage oben, ohne Wechsel-Montage,
+Tage mit eingeschränkter Qualität und verkürzte Feiertags-Sessions.
+Die Regeln standen vorher fest: Grenze 200 Ticks wie oben, Kairos ohne Modell, ein Kontrakt, nach Gebühren.
+
+Zusätzlich geprüft haben wir eine einfachere Sperre mit dem ATR der 36-s-Kerze.
+Auf den 44 Tagen war sie mit einer Grenze von 9,5 Punkten mindestens so gut wie die Value Area.
+
+| 189 neue Tage, netto pro Trade | gesperrt | freie Trades           | gesperrte Trades |
+|--------------------------------|----------|------------------------|------------------|
+| ohne Sperre                    | –        | -5,6                   | –                |
+| Value Area < 200 Ticks         | 60 %     | **-7,0** (-9,1 … -5,1) | -4,7             |
+| ATR 36 s < 9,5 Punkte          | 56 %     | **-7,4** (-9,4 … -5,5) | -4,2             |
+
+**Die Sperre ist durchgefallen.** Die Trades, die sie frei gibt, sind sogar schlechter als die gesperrten.
+Der ATR ist nicht besser als die Value Area.
+Dasselbe Auswertungsskript liefert auf den alten 44 Tagen wieder +0,9 Ticks für die freien Trades,
+ein Fehler in der Auswertung ist es also nicht.
+
+Je Monat zeigt sich, warum:
+
+| Monat | ohne Sperre | frei  | gesperrt | Anteil gesperrt |
+|-------|-------------|-------|----------|-----------------|
+| Jan   | -5,4        | -12,7 | -3,8     | 82 %            |
+| Feb   | -5,3        | -9,2  | -3,7     | 71 %            |
+| Mär   | -5,9        | -9,3  | -3,3     | 56 %            |
+| Apr   | -4,8        | -6,0  | -4,4     | 77 %            |
+| Mai   | -4,3        | -4,5  | -4,2     | 67 %            |
+| Jun   | -4,1        | -3,4  | -4,9     | 48 %            |
+| Jul   | -4,4        | -3,7  | -5,2     | 45 %            |
+| Aug   | -7,2        | -9,6  | -6,2     | 71 %            |
+| Nov   | -11,3       | -13,8 | -6,2     | 33 %            |
+| Dez   | -4,6        | -1,9  | -8,3     | 41 %            |
+
+Nur im Juni, Juli und Dezember sind die freien Trades besser.
+Der Vorteil im September und Oktober war eine Eigenheit dieser beiden Monate.
+Eine feste Grenze sperrt je nach Monat zwischen 33 % und 82 % der Trades,
+weil die Breite der Value Area am allgemeinen Volatilitätsniveau hängt.
+
+Auch **Kairos ohne Modell** trägt sich nicht selbst, sondern verliert in jedem Monat (-5,6 Ticks pro Trade).
+Vor Gebühren sind es aber nur -1,6 Ticks (-2,6 … -0,7):
+
+| Kairos ohne Modell und ohne Sperre, 189 Tage | brutto         |
+|----------------------------------------------|----------------|
+| Trades pro Tag                               | 129            |
+| Win Rate                                     | 29 %           |
+| Gewinn / Verlust                             | 87 / -38 Ticks |
+
+Mit Einstiegen ohne Wissen über die Richtung ist Kairos fast neutral.
+Er hat das Profil eines Trendfolgers: wenige große Gewinne, viele kleine Verluste.
+Den Verlust machen die Gebühren.
+Bei diesem Profil liegt die Gewinnschwelle nach Gebühren bei etwa **34 % Win Rate**.
+
+### Schlussfolgerung
+
+ * Die Sperre und die Grenze von 200 Ticks halten auf neuen Tagen nicht.
+   Die Aussagen „Die Sperre hilft“ und „Kairos trägt sich selbst“ oben gelten nicht mehr.
+ * Kairos macht seine Aufgabe als Position Manager gut. Weitere Verbesserungen an Kairos
+   bringen uns nicht dauerhaft in die Gewinnzone.
+ * **Der Einstieg ist das Problem.** Ein Einstiegssignal muss die Win Rate von 29 % auf über 34 % heben,
+   ohne das Gewinn/Verlust-Profil zu verschlechtern.

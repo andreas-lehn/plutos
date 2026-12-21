@@ -452,3 +452,31 @@ Ergebnisse im Überblick
 | ohne `a_volume`                           | 9        | 0,542     | 0,496    | 3 / 3                                      | entfernt         |
 
 Jede Zeile baut auf den übernommenen Änderungen darüber auf und wird mit ihnen verglichen.
+
+
+Überprüfung auf dem Jahr 2026
+-------------------------------
+
+Mit dem Jahr 2026 als TBBO (siehe [N037](N037-contract-roll-and-data-quality.md)) haben wir den Prüfstand
+unverändert auf 189 neuen Tagen wiederholt (431.477 Kerzen):
+die 9 Features, 5-fache Kreuzvalidierung über Tage, 100 Bäume, 5 Seeds.
+
+| Kairos-Label | Kandidaten | AUC 9 Features | 5 Gruppen     | ohne `index` | gemischt | 38 Tage |
+|--------------|------------|----------------|---------------|--------------|----------|---------|
+| Short        | 42.286     | **0,515**      | 0,485 – 0,543 | 0,513        | 0,503    | 0,542   |
+| Long         | 41.848     | **0,523**      | 0,516 – 0,530 | 0,519        | 0,502    | 0,496   |
+
+| Versuch B: Richtung | AUC 9 Features | 7 Kursmerkmale | gemischt | jedes Feature allein |
+|---------------------|----------------|----------------|----------|----------------------|
+| zuerst ±1 ATR       | **0,503**      | 0,504          | 0,502    | 0,496 – 0,503        |
+| zuerst ±2 ATR       | **0,507**      | 0,508          | 0,503    | 0,495 – 0,505        |
+
+„Gemischt“ ist die Kontrolle: die Features innerhalb jedes Tages zufällig auf die Kerzen verteilt.
+
+ * **Die Kursmerkmale kennen die Richtung nicht**, auch mit fast fünfmal so vielen Tagen.
+ * Beim Kairos-Label bleibt ein schwaches, aber stetiges Signal: Bei Long liegen alle 5 Gruppen über 0,5.
+   Die Unterschiede zwischen Short und Long auf den 38 Tagen waren teilweise Zufall.
+   Weil die Features keine Richtung kennen, sagen sie vermutlich eher, *wann* Kairos gute Bedingungen hat, als *wohin* es geht.
+ * `index` trägt auf den neuen Tagen kaum noch etwas bei.
+ * Diese Werte sind die Ausgangslage für neue Features aus dem Order-Flow:
+   Jedes wird einzeln zu den 9 Features hinzugefügt und gegen diese Tabellen gemessen.
