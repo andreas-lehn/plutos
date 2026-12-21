@@ -1,10 +1,11 @@
 import numpy as np
 import pytest
+from pathlib import Path
 
 from plutos.sample import VolumeProfile
-from plutos.chart import Candle, RollingChart
+from plutos.chart import Candle, Chart, RollingChart
 from plutos import marketdata
-from plutos.hephaistos.pyramid import profile_bins, sequence, SEQUENCE_COLUMNS, ORDER_COLUMNS
+from plutos.hephaistos.pyramid import profile_bins, sequence, SEQUENCE_COLUMNS, ORDER_COLUMNS, Pyramid
 
 
 def make_profile(trades: list[tuple[int, int, int]]) -> VolumeProfile:
@@ -124,3 +125,39 @@ def test_sequence_needs_a_full_rolling_chart():
     chart.push(make_candle(0, [(100, 1, 0)]))
     with pytest.raises(ValueError):
         sequence(chart)
+
+
+@pytest.fixture
+def tbbo_path():
+    """ first 3000 trades of the session 2026-10-02 with the best bid and offer (TBBO) """
+    return Path(__file__).resolve().parent / "test_tbbo.dbn"
+
+
+def small_pyramid(tbbo_path):
+    """ a pyramid of 4 s candles small enough for the test file (78 candles): short 3 x 1, long 3 x 2, hour 10 """
+    chart = Chart(4)
+    pyramid = Pyramid(chart, short=(1, 3), long=(2, 3), hour=(1, 10), profile=(5, 3))
+    inputs = []
+    chart.register_callback(lambda candle, _: inputs.append((candle, pyramid.input() if pyramid.is_ready else None)))
+    for sample in marketdata.from_file(tbbo_path):
+        chart.append(sample)
+    return pyramid, inputs
+
+
+def test_pyramid_is_ready_when_all_its_rolling_charts_are_full(tbbo_path):
+    """ the longest part, the hour of 10 candles, decides """
+    _, inputs = small_pyramid(tbbo_path)
+    assert [x is not None for _, x in inputs] == [False] * 9 + [True] * (len(inputs) - 9)
+
+
+def test_pyramid_input_is_the_input_of_the_latest_finished_candle(tbbo_path):
+    pyramid, inputs = small_pyramid(tbbo_path)
+    candle, x = inputs[-1]
+    short, short_span = sequence(pyramid.short, orders=True)
+    long, long_span = sequence(pyramid.long)
+    assert x.index == candle.index
+    assert (x.short.tolist(), x.short_span) == (short.tolist(), short_span)
+    assert (x.long.tolist(), x.long_span) == (long.tolist(), long_span)
+    assert x.profile.tolist() == profile_bins(pyramid.hour.volumes, candle.close, 5, 3).tolist()
+    assert (x.short.shape, x.long.shape, x.profile.shape) == ((3, 12), (3, 6), (5, 2))
+    assert x.short[-1, SEQUENCE_COLUMNS.index('close')] * x.short_span + min(c.low for c in pyramid.short.candles) == candle.close

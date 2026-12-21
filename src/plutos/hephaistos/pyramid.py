@@ -5,11 +5,16 @@
 # Only measured values, no hand-crafted features.
 #
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from ..sample import VolumeProfile, OrderFlow
-from ..chart import RollingChart
+from ..chart import Chart, RollingChart
 
+SHORT = (1, 9)      # rolling candles of 1 candle (36 s), 9 of them: the short term level with the order flow
+LONG  = (5, 9)      # rolling candles of 5 candles (3 min), 9 of them: the superior level
+HOUR  = (1, 100)    # the last hour (100 candles of 36 s) for the volume profile
 PROFILE_BINS  = 45  # number of price bins of the volume profile, odd: the middle bin holds the close
 PROFILE_WIDTH = 9   # ticks per price bin, odd: the middle bin is centered on the close
 
@@ -65,3 +70,44 @@ def sequence(chart: RollingChart, orders: bool = False) -> tuple[np.ndarray, int
                     flow.spread_mean or 0, flow.spread_max]
         rows.append(row)
     return np.array(rows, dtype=float), span
+
+
+@dataclass
+class PyramidInput:
+    """ the input of the pattern recognition for the decision after candle index """
+    index: int              # index of the latest finished candle
+    short: np.ndarray       # short term level: rows of SEQUENCE_COLUMNS + ORDER_COLUMNS, oldest first
+    short_span: int         # span of the short term level in ticks
+    long: np.ndarray        # superior level: rows of SEQUENCE_COLUMNS, oldest first
+    long_span: int          # span of the superior level in ticks
+    profile: np.ndarray     # volume profile of the last hour: rows of (volume, delta) around the close, lowest prices first
+
+
+class Pyramid:
+    """ the input of the pattern recognition (N038), built from the finished candles of a chart
+
+    It attaches its rolling charts to the chart. The same code serves live trading and building the data set:
+    after every finished candle, input() gives the input of the decision after this candle, once is_ready.
+    Sizes as (n, length) of the rolling charts, profile as (bins, ticks per bin).
+    """
+
+    def __init__(self, chart: Chart, short: tuple[int, int] = SHORT, long: tuple[int, int] = LONG,
+                 hour: tuple[int, int] = HOUR, profile: tuple[int, int] = (PROFILE_BINS, PROFILE_WIDTH)):
+        self.short = RollingChart(*short)
+        self.long  = RollingChart(*long)
+        self.hour  = RollingChart(*hour)
+        self._profile = profile
+        for rolling in (self.short, self.long, self.hour):
+            rolling.attach_to(chart)
+
+    @property
+    def is_ready(self) -> bool:
+        return self.short.is_full and self.long.is_full and self.hour.is_full
+
+    def input(self) -> PyramidInput:
+        """ the input of the decision after the latest finished candle; the profile is centered on its close """
+        latest = self.short.candles[-1].candles[-1]
+        short, short_span = sequence(self.short, orders=True)
+        long, long_span = sequence(self.long)
+        return PyramidInput(latest.index, short, short_span, long, long_span,
+                            profile_bins(self.hour.volumes, latest.close, *self._profile))
