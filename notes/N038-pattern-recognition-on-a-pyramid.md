@@ -119,9 +119,14 @@ Vorgehen
 --------
 
  1. **Datensatz:** Eingang und Label für jede 36-s-Kerze der 189 neuen Tage.
- 2. **Messlatte:** derselbe Eingang flach als Tabelle in XGBoost,
-    dazu die Kontrolle mit innerhalb jedes Tages gemischten Eingängen.
- 3. **Modell:** ein kleines TCN je Stufe plus ein Zweig für das Volumenprofil, gemeinsamer Kopf mit 4 Klassen.
+ 2. **Modell:** ein kleines TCN je Stufe plus ein Zweig für das Volumenprofil, gemeinsamer Kopf mit 4 Klassen.
+
+Keine Messlatte mit XGBoost: Es sieht die Werte als ungeordnete Spalten
+und weiß nicht, welche Kerzen oder Preisstufen benachbart sind.
+Findet es nichts, heißt das nicht, dass nichts in den Daten steckt.
+Derselbe Fehlschluss steckt in N036: Aus „XGBoost findet in der Kursfolge nichts“
+folgt nicht, dass ein TCN nichts finden kann.
+Die Messlatte für jedes Modell ist die Kontrolle mit innerhalb jedes Tages gemischten Eingängen.
 
 Bewertung wie in N035: Kreuzvalidierung über ganze Tage, je Fold ein neues Modell und eine neue Normierung.
 Gewichtete Cross-Entropy wegen der ungleichen Klassen, Gewichte nur aus dem Trainingsfold.
@@ -138,5 +143,5 @@ und ist unempfindlich gegen die ungleichen Klassen. Für den Handel zählen „a
  * **Ein Ergebnis zählt**, wenn es in allen Folds über der Kontrolle mit gemischten Eingängen liegt.
  * **Messlatte** für „auf“ und „ab“: 0,52, das Beste der Hand-Features in N035.
    Das war ein anderes Label (Kairos-Label), die Zahl dient nur zur Orientierung.
-   Der genaue Vergleich ist die XGBoost-Messlatte auf demselben Eingang und demselben Label.
+   Der genaue Vergleich ist die Kontrolle mit gemischten Eingängen auf demselben Label.
  * **Log-Loss** nur als Zusatz: Er prüft, ob die Wahrscheinlichkeiten stimmen. Das wird für Stufe 2 wichtig.
