@@ -2,7 +2,7 @@ from pathlib import Path
 import pytest
 
 from plutos.trade import Trade
-from plutos.sample import VolumeProfile, Sample
+from plutos.sample import VolumeProfile, Sample, OrderFlow
 from plutos.chart import Candle, Chart, MarketModel, SwingFilter
 from plutos import marketdata
 
@@ -47,7 +47,7 @@ def test_candle(some_samples):
     assert candle.volume == 15
     assert candle.volumes[99]  == 1
     assert candle.volumes[100] == 4
-    assert candle.delta == some_samples[1].volumes.average - s0.average
+    assert candle.body == some_samples[1].volumes.average - s0.average
     assert candle.timestamp == some_samples[1].timestamp
 
     candle.append(some_samples[2])
@@ -142,6 +142,37 @@ def test_pivot_filter():
 
     filter.append(1)
     assert not filter.is_high
+
+
+def test_candle_delta_is_the_sum_of_its_samples():
+    """ the order flow delta of a candle adds up the deltas of its samples """
+    samples = []
+    for index, trades in ((16, [(100, 5, 5), (101, 2, -2)]), (17, [(101, 4, -4), (102, 3, 0)])):
+        sample = marketdata.make_sample('2026-10-15', index, 100, [])
+        for price, volume, delta in trades:
+            sample.volumes.add_trade(price, volume, delta)
+        samples.append(sample)
+    candle = Candle(size=4)
+    for sample in samples:
+        candle.append(sample)
+    assert (candle.volume, candle.delta) == (14, -1)
+    assert candle.to_filtered_dict(['volume', 'delta']) == {'volume': 14, 'delta': -1}
+
+
+def test_candle_orders_are_the_sum_of_its_samples():
+    """ the order flow of a candle adds up the order flows of its samples """
+    orders = [(16, [('B', 3, 1), ('A', 7, 2)]), (17, [('B', 9, 4), ('A', 1, None)])]
+    expected = OrderFlow()
+    candle = Candle(size=4)
+    for index, sample_orders in orders:
+        sample = marketdata.make_sample('2026-10-15', index, 100, [1])
+        for side, contracts, spread in sample_orders:
+            sample.orders.add_order(side, contracts, spread)
+            expected.add_order(side, contracts, spread)
+        candle.append(sample)
+    assert candle.orders == expected
+    assert (candle.orders.orders_buy, candle.orders.max_order_buy, candle.orders.spread_max) == (2, 9, 4)
+    assert candle.orders.spread_mean == pytest.approx(7 / 3)
 
 
 def test_candle_to_dict(some_samples):

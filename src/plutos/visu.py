@@ -137,6 +137,16 @@ def show(chart_file: io.TextIOWrapper, start:int, num_candles: int):
     )
 
     ax_main = axlist[0]  # Oberer Hauptplot (Kerzen)
+
+    # order flow: bought (green, left half) and sold (red, right half) volume drawn over the volume bar
+    if 'delta' in df_sticks.columns:
+        ax_volume = axlist[2]
+        width = ax_volume.patches[0].get_width() if ax_volume.patches else 0.8
+        x = np.arange(len(df_sticks))
+        bought = (df_sticks['Volume'] + df_sticks['delta']) / 2
+        sold   = (df_sticks['Volume'] - df_sticks['delta']) / 2
+        ax_volume.bar(x - width / 4, bought, width=width / 2, color='lightgreen', zorder=3)
+        ax_volume.bar(x + width / 4, sold,   width=width / 2, color='lightcoral', zorder=3)
     ax_overlay = ax_main.twiny()
     ax_overlay.get_xaxis().set_visible(False)
 

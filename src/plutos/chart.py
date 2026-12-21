@@ -14,7 +14,7 @@ from collections import deque
 from collections.abc import Iterable
 from pathlib import Path
 
-from .sample import VolumeProfile, Sample
+from .sample import VolumeProfile, Sample, OrderFlow
 
 
 class Candle:
@@ -28,6 +28,7 @@ class Candle:
         self._index: int = None
         self._sample_index: int = None # index of the latest sample in its session
         self._volumes: VolumeProfile = VolumeProfile()
+        self._orders: OrderFlow = OrderFlow()   # order flow of the aggressor orders of the samples
         self._open: int = None
         self._high: int = None
         self._size: int = size
@@ -166,11 +167,22 @@ class Candle:
         return self._volumes
 
     @property
+    def delta(self) -> int:
+        """ order flow: volume of aggressive buyers minus volume of aggressive sellers """
+        return self._volumes.delta
+
+    @property
+    def orders(self) -> OrderFlow:
+        """ order flow of the aggressor orders: the sum of the order flows of the samples """
+        return self._orders
+
+    @property
     def range(self) -> int:
         return self.high - self.low
 
     @property
-    def delta(self) -> int:
+    def body(self) -> int:
+        """ price change of the candle body: close - open """
         return self.close - self.open
 
     @property
@@ -199,7 +211,7 @@ class Candle:
             'volumes': [self._volumes[p] for p in range (self.low, self.high + 1)]
         }
 
-    FIELDNAMES = ['index', 'timestamp', 'open', 'low', 'average', 'high', 'close', 'volume', 'ema_slow', 'ema_fast', 'pivot_low', 'pivot_high', 'swing_low', 'swing_high',
+    FIELDNAMES = ['index', 'timestamp', 'open', 'low', 'average', 'high', 'close', 'volume', 'delta', 'ema_slow', 'ema_fast', 'pivot_low', 'pivot_high', 'swing_low', 'swing_high',
                   'poc', 'value_area_low', 'value_area_high', 'value_area_width']
 
     def to_filtered_dict(self, keys: Iterable[str]) -> dict:
@@ -219,6 +231,7 @@ class Candle:
             self._open = sample.average
         self._close = sample.average
         self._volumes += sample.volumes
+        self._orders += sample.orders
 
 
     def accepts(self, sample: Sample) -> bool:
