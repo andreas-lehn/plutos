@@ -8,6 +8,7 @@ import logging
 from . import core
 from . import datasetcategory
 from . import labeler
+from . import pyramid
 
 @click.group()
 @click.option("--verbose", "-v", is_flag=True, help="aktivate log level DEBUG")
@@ -23,6 +24,7 @@ hephaistos.add_command(core.predict_cmd)
 hephaistos.add_command(core.sim)
 hephaistos.add_command(core.prec_recall)
 hephaistos.add_command(datasetcategory.category)
+hephaistos.add_command(pyramid.pyramid_cmd)
 
 if __name__ == "__main__":
     hephaistos()

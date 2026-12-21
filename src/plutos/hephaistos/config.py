@@ -13,6 +13,7 @@ HEPHAISTOS_DIR = Path(os.environ.get('HEPHAISTOS_DIR', '.'))
 TRAINING_DIR   = HEPHAISTOS_DIR/'training'
 EVAL_DIR       = HEPHAISTOS_DIR/'eval'
 TEST_DIR       = HEPHAISTOS_DIR/'test'
+PYRAMID_DIR    = HEPHAISTOS_DIR/'pyramid'   # data set of the pattern recognition (N038)
 
 MODEL_PATH = Path(models.__file__).resolve().parent
 

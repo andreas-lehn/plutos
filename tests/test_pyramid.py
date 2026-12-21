@@ -1,3 +1,4 @@
+import shutil
 import numpy as np
 import pytest
 from pathlib import Path
@@ -8,6 +9,7 @@ from plutos import marketdata
 from types import SimpleNamespace
 from plutos.hephaistos.pyramid import profile_bins, sequence, SEQUENCE_COLUMNS, ORDER_COLUMNS, Pyramid
 from plutos.hephaistos.pyramid import shape, forward_labels, LABELS, NO_LABEL
+from plutos.hephaistos.pyramid import dataset_path, write_day, load_day
 
 
 def make_profile(trades: list[tuple[int, int, int]]) -> VolumeProfile:
@@ -215,3 +217,34 @@ def test_forward_labels_side_needs_a_future_not_wider_than_the_past():
     labels = forward_labels(candles_from_closes(closes), horizon=2)
     assert labels.set_index('index').label[2] == LABELS.index('none')
     assert labels.set_index('index').ratio[2] == np.inf
+
+
+SMALL = dict(candle_size=4, short=(1, 3), long=(2, 3), hour=(1, 10), profile=(5, 3), horizon=2)
+
+
+def test_dataset_path_follows_the_naming_convention(tmp_path):
+    assert dataset_path(Path('/data/MNQZ6_2026-10-02_tbbo.dbn'), tmp_path) == tmp_path / 'MNQZ6_2026-10-02_pyramid.npz'
+
+
+def test_write_day_stores_input_and_label_of_every_labelled_candle(tbbo_path, tmp_path):
+    source = tmp_path / 'MNQZ6_2026-10-02_tbbo.dbn'
+    shutil.copy(tbbo_path, source)
+    path = write_day(source, tmp_path, **SMALL)
+    assert path == tmp_path / 'MNQZ6_2026-10-02_pyramid.npz'
+    day = load_day(path)
+
+    # reference: the same pyramid and label computed directly
+    pyramid, inputs = small_pyramid(tbbo_path)
+    labels = forward_labels([candle for candle, _ in inputs], horizon=2).set_index('index')
+    expected = [(c.index, x) for c, x in inputs if x is not None and labels.label[c.index] != NO_LABEL]
+
+    assert day['index'].tolist() == [i for i, _ in expected]
+    assert (day['short'].shape, day['long'].shape, day['profile'].shape) == \
+           ((len(expected), 3, 12), (len(expected), 3, 6), (len(expected), 5, 2))
+    for k, (i, x) in enumerate(expected):
+        assert day['short'][k].tolist() == x.short.tolist()
+        assert (day['short_span'][k], day['long_span'][k]) == (x.short_span, x.long_span)
+        assert day['long'][k].tolist() == x.long.tolist()
+        assert day['profile'][k].tolist() == x.profile.tolist()
+        assert day['label'][k] == labels.label[i]
+        assert day['move'][k] == labels.move[i]

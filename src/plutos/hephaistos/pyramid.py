@@ -6,12 +6,18 @@
 #
 
 from dataclasses import dataclass
+from pathlib import Path
+
+import click
 
 import numpy as np
 import pandas as pd
 
 from ..sample import VolumeProfile, OrderFlow
 from ..chart import Chart, RollingChart
+from .. import marketdata
+from ..kairos import config as kairos_config
+from . import config
 
 SHORT = (1, 9)      # rolling candles of 1 candle (36 s), 9 of them: the short term level with the order flow
 LONG  = (5, 9)      # rolling candles of 5 candles (3 min), 9 of them: the superior level
@@ -168,3 +174,69 @@ def forward_labels(candles: list, horizon: int = HORIZON) -> pd.DataFrame:
             label = LABELS.index('none')
         rows.append((candle.index, move, dev, span, past_span, ratio, label))
     return pd.DataFrame(rows, columns=['index', 'move', 'dev', 'span', 'past_span', 'ratio', 'label'])
+
+
+def build_day(file: Path, candle_size: int = kairos_config.CANDLE_SIZE, horizon: int = HORIZON, **sizes) -> dict[str, np.ndarray]:
+    """ input and label of every candle of a day that has both (sizes: see Pyramid)
+
+    The candles are built from the samples of the file, as in live trading. A candle is kept,
+    if the pyramid is ready after it and its forward label is known.
+    """
+    chart = Chart(candle_size)
+    pyramid = Pyramid(chart, **sizes)
+    candles, inputs = [], {}
+    def collect(candle, _):                             # registered after the pyramid: it already holds the candle
+        candles.append(candle)
+        if pyramid.is_ready:
+            inputs[candle.index] = pyramid.input()
+    chart.register_callback(collect)
+    for sample in marketdata.from_file(file):
+        chart.append(sample)
+
+    labels = forward_labels(candles, horizon)
+    labels = labels[(labels.label != NO_LABEL) & labels['index'].isin(inputs.keys())]
+    x = [inputs[i] for i in labels['index']]
+    return {
+        'index':      labels['index'].to_numpy(),
+        'short':      np.array([i.short for i in x]),
+        'short_span': np.array([i.short_span for i in x]),
+        'long':       np.array([i.long for i in x]),
+        'long_span':  np.array([i.long_span for i in x]),
+        'profile':    np.array([i.profile for i in x]),
+        'label':      labels.label.to_numpy(),
+        'move':       labels.move.to_numpy(),
+        'dev':        labels.dev.to_numpy(),
+        'ratio':      labels.ratio.to_numpy(),
+    }
+
+
+def dataset_path(file: Path, out_dir: Path) -> Path:
+    """ the path of the data set of a day: SYMBOL_DATE_pyramid.npz in out_dir """
+    parts = marketdata.parse_path(file)
+    parts.update(parent=out_dir, content='pyramid', suffix='.npz', range=None)
+    return marketdata.assemble_path(parts)
+
+
+def write_day(file: Path, out_dir: Path, **kwargs) -> Path:
+    """ builds the data set of a day (see build_day) and writes it compressed to out_dir """
+    path = dataset_path(file, out_dir)
+    np.savez_compressed(path, **build_day(file, **kwargs))
+    return path
+
+
+def load_day(path: Path) -> dict[str, np.ndarray]:
+    with np.load(path) as data:
+        return dict(data)
+
+
+@click.command('pyramid')
+@click.argument('files', nargs=-1, type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option('-o', '--out-dir', type=click.Path(file_okay=False, path_type=Path), default=None,
+              help='output directory, default $HEPHAISTOS_DIR/pyramid')
+def pyramid_cmd(files: tuple[Path], out_dir: Path): # pragma: no cover
+    """ builds the data set of the pattern recognition from Databento files (*.dbn -> *_pyramid.npz) """
+    out_dir = out_dir or config.PYRAMID_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for file in files:
+        path = write_day(file, out_dir)
+        click.echo(f"{path}: {len(load_day(path)['label'])} candles")
