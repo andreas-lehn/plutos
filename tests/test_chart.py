@@ -3,7 +3,7 @@ import pytest
 
 from plutos.trade import Trade
 from plutos.sample import VolumeProfile, Sample, OrderFlow
-from plutos.chart import Candle, Chart, MarketModel, SwingFilter, RollingCandle
+from plutos.chart import Candle, Chart, MarketModel, SwingFilter, RollingCandle, RollingChart
 from plutos import marketdata
 
 
@@ -219,6 +219,34 @@ def test_rolling_candle_without_candles_has_no_prices():
 def test_rolling_candle_needs_at_least_one_candle():
     with pytest.raises(ValueError):
         RollingCandle(0)
+
+
+def test_rolling_chart_candle_k_holds_the_atomic_candles_t_minus_nk_minus_n_plus_1_to_t_minus_nk():
+    """ after each push of atomic candle t, rolling candle k (0 = newest) holds t-n*k-n+1 .. t-n*k """
+    n, length = 5, 4
+    atomic = [make_candle(i, [(100, 1, 0)]) for i in range(n * length + 7)]
+    chart = RollingChart(n, length)
+    for t, candle in enumerate(atomic):
+        chart.push(candle)
+        for k, rolling in enumerate(reversed(chart.candles)):
+            first, last = max(t - n * k - n + 1, 0), t - n * k
+            expected = atomic[first:last + 1] if last >= 0 else []
+            assert rolling.candles == expected, f"t={t}, k={k}"
+
+
+def test_rolling_chart_is_full_after_n_times_length_candles():
+    n, length = 5, 4
+    chart = RollingChart(n, length)
+    for i in range(n * length):
+        assert not chart.is_full
+        chart.push(make_candle(i, [(100, 1, 0)]))
+    assert chart.is_full
+    assert len(chart) == length
+
+
+def test_rolling_chart_needs_at_least_one_candle():
+    with pytest.raises(ValueError):
+        RollingChart(5, 0)
 
 
 def test_candle_to_dict(some_samples):

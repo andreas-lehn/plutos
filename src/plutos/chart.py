@@ -328,6 +328,39 @@ class RollingCandle:
         return sum(c.delta for c in self._candles)
 
 
+class RollingChart:
+    """ a chart of rolling candles: a chain of `length` RollingCandles with n candles each
+
+    A pushed candle enters the newest rolling candle; the candle dropping out of it enters the next one, and so on.
+    So after every push, rolling candle k (0 = newest) holds the candles t-n*k-n+1 .. t-n*k,
+    where t is the latest pushed candle: the rolling candles are always complete and end at the latest candle.
+    """
+
+    def __init__(self, n: int, length: int):
+        if length <= 0:
+            raise ValueError(f"RollingChart(): 'length' must be greater than zero")
+        self._candles = [RollingCandle(n) for _ in range(length)]  # newest first
+
+    def push(self, candle: Candle):
+        """ adds candle to the newest rolling candle and passes the dropped candles on to the older ones """
+        for rolling in self._candles:
+            candle = rolling.push(candle)
+            if candle is None:
+                break
+
+    def __len__(self) -> int:
+        return len(self._candles)
+
+    @property
+    def is_full(self) -> bool:
+        return self._candles[-1].is_full
+
+    @property
+    def candles(self) -> list[RollingCandle]:
+        """ the rolling candles, oldest first like in Chart """
+        return list(reversed(self._candles))
+
+
 class SwingFilter:
     """ Filters low/high in a given detection time """
 
