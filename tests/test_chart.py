@@ -211,6 +211,34 @@ def test_rolling_candle_properties_come_from_its_candles():
     assert (rolling.volume, rolling.delta) == (33, 5)
 
 
+def profile(volumes: VolumeProfile) -> list[tuple[int, int, int]]:
+    """ (price, volume, delta) for every price of a volume profile, to compare profiles """
+    if volumes.volume == 0:
+        return []
+    return [(p, volumes[p], volumes.delta_at(p)) for p in range(volumes.low, volumes.high + 1)]
+
+
+def sum_of_profiles(candles: list[Candle]) -> VolumeProfile:
+    total = VolumeProfile()
+    for candle in candles:
+        total += candle.volumes
+    return total
+
+
+def test_rolling_candle_volumes_are_the_profile_of_its_candles():
+    candles = [make_candle(0, [(100, 1, 1), (103, 2, 0)]),     # dropped by the push of the 4th candle
+               make_candle(1, [(102, 3, 3), (98, 4, -4)]),
+               make_candle(2, [(97, 5, -5), (102, 6, 6)]),
+               make_candle(3, [(101, 7, 7), (102, 8, -2)])]
+    before = [profile(c.volumes) for c in candles]
+    rolling = RollingCandle(3)
+    for c in candles:
+        rolling.push(c)
+    assert profile(rolling.volumes) == profile(sum_of_profiles(candles[1:]))
+    assert (rolling.volumes.volume, rolling.volumes[102]) == (33, 17)
+    assert [profile(c.volumes) for c in candles] == before     # the profiles of the candles stay unchanged
+
+
 def test_rolling_candle_without_candles_has_no_prices():
     rolling = RollingCandle(3)
     assert (rolling.open, rolling.high, rolling.low, rolling.close, rolling.volume, rolling.delta) == (None, None, None, None, 0, 0)
@@ -436,6 +464,19 @@ def test_rolling_chart_with_n_1_is_a_chart_of_the_latest_finished_candles(dbn_pa
     keys = ['ema_fast', 'ema_slow', 'swing_low', 'swing_high', 'pivot_low', 'pivot_high', 'poc', 'value_area_low', 'value_area_high']
     assert [chart[i].to_filtered_dict(keys + ['atr']) for i in range(len(chart))] == \
            [alone[i].to_filtered_dict(keys + ['atr']) for i in range(len(alone))]
+
+
+def test_rolling_chart_volumes_are_the_profile_of_all_its_candles(dbn_path):
+    """ e.g. the volume profile of the last hour: RollingChart(1, 100) with 36 s candles """
+    chart = Chart(4)
+    finished = []
+    chart.register_callback(lambda candle, chart: finished.append(candle))
+    rolling = RollingChart(3, 2)
+    rolling.attach_to(chart)
+    for sample in marketdata.from_file(dbn_path, duration=60):
+        chart.append(sample)
+    assert profile(rolling.volumes) == profile(sum_of_profiles(finished[-6:]))
+    assert profile(rolling.volumes) != profile(sum_of_profiles(finished[-7:]))   # the dropped candles do not count
 
 
 def test_market_model(dbn_path):

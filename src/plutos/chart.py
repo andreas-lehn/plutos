@@ -327,6 +327,14 @@ class RollingCandle:
         """ order flow: volume of aggressive buyers minus volume of aggressive sellers """
         return sum(c.delta for c in self._candles)
 
+    @property
+    def volumes(self) -> VolumeProfile:
+        """ the volume profile of its candles: a new profile, the profiles of the candles stay unchanged """
+        profile = VolumeProfile()
+        for candle in self._candles:
+            profile += candle.volumes
+        return profile
+
 
 class RollingChart:
     """ a chart of rolling candles: a chain of `length` RollingCandles with n candles each
@@ -363,6 +371,14 @@ class RollingChart:
     def candles(self) -> list[RollingCandle]:
         """ the rolling candles, oldest first like in Chart """
         return list(reversed(self._candles))
+
+    @property
+    def volumes(self) -> VolumeProfile:
+        """ the volume profile of all its candles, e.g. of the last hour """
+        profile = VolumeProfile()
+        for rolling in self._candles:
+            profile += rolling.volumes
+        return profile
 
 
 class SwingFilter:
