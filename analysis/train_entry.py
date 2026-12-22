@@ -10,7 +10,7 @@
     --final: one model on the training days of datasetcategory, saved with its normalizer (for the test days),
     and its predictions on the eval days (pred_final_eval.csv), where the threshold of its signal is chosen.
 
-    usage: train_entry.py DATA_DIR OUT_DIR [--folds 0,1,2,3,4] [--epochs 8] [--control] [--final]
+    usage: train_entry.py DATA_DIR OUT_DIR [--n-folds 5] [--folds 0,1] [--epochs 8] [--control] [--final]
     e.g.   uv run python -I analysis/train_entry.py ../data/hephaistos/entry_3s ../data/analysis/entry_3s --control
 """
 import torch                                    # first: xgboost before torch crashes (two libomp copies)
@@ -133,7 +133,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('data', type=Path)
     ap.add_argument('out', type=Path)
-    ap.add_argument('--folds', default='0,1,2,3,4')
+    ap.add_argument('--folds', help='the folds to run, e.g. 0,1 (default: all)')
     ap.add_argument('--n-folds', type=int, default=5)
     ap.add_argument('--epochs', type=int, default=8)
     ap.add_argument('--seed', type=int, default=0)
@@ -170,7 +170,7 @@ def main():
     rows = []
     runs = [('model', days)] + ([('control', shuffle_labels(days, a.seed))] if a.control else [])
     for tag, ds in runs:
-        for fold in [int(f) for f in a.folds.split(',')]:
+        for fold in [int(f) for f in a.folds.split(',')] if a.folds else range(a.n_folds):
             rows.append(run_fold(ds, fold, a.n_folds, a.epochs, a.seed, a.out, tag))
             pd.DataFrame(rows).to_csv(a.out / 'folds.csv', index=False)
     print(pd.DataFrame(rows).groupby('tag')[['auc', 'auc_long', 'auc_short']].agg(['mean', 'min', 'max']).round(4))
