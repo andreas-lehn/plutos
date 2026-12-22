@@ -37,10 +37,11 @@ class TemporalBlock(nn.Module):
 class SequenceBranch(nn.Module):
     """ a level of the pyramid: input (batch, time, features), output the state at the last time step (batch, channels)
 
-    Two blocks with dilation 1 and 2 and kernel 3 see 13 time steps: the whole window of 9 candles.
+    Each block with kernel 3 and dilation d looks 4*d steps further back: three blocks with dilation 1, 2 and 4
+    see 29 time steps, the whole window of 29 candles (two blocks with dilation 1 and 2 would only see 13).
     """
 
-    def __init__(self, in_channels: int, channels: int = 32, dilations: tuple[int, ...] = (1, 2), dropout: float = 0.1):
+    def __init__(self, in_channels: int, channels: int = 32, dilations: tuple[int, ...] = (1, 2, 4), dropout: float = 0.1):
         super().__init__()
         blocks, c = [], in_channels
         for d in dilations:
@@ -80,7 +81,7 @@ class PyramidTCN(nn.Module):
 
     def __init__(self, short_features: int = 12, long_features: int = 6, profile_features: int = 2, bins: int = 45,
                  channels: int = 32, hidden: int = 64, classes: int = 4, dropout: float = 0.1,
-                 dilations: tuple[int, ...] = (1, 2)):
+                 dilations: tuple[int, ...] = (1, 2, 4)):
         super().__init__()
         self.short = SequenceBranch(short_features, channels, dilations, dropout=dropout)
         self.long = SequenceBranch(long_features, channels, dilations, dropout=dropout)
