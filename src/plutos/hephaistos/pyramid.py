@@ -88,6 +88,8 @@ class PyramidInput:
     long: np.ndarray        # superior level: rows of SEQUENCE_COLUMNS, oldest first
     long_span: int          # span of the superior level in ticks
     profile: np.ndarray     # volume profile of the last hour: rows of (volume, delta) around the close, lowest prices first
+    short_profile: np.ndarray | None = None     # finer volume profile of the short term level (if configured), as profile
+    long_profile: np.ndarray | None = None      # volume profile of the superior level (if configured), as profile
 
 
 class Pyramid:
@@ -96,14 +98,19 @@ class Pyramid:
     It attaches its rolling charts to the chart. The same code serves live trading and building the data set:
     after every finished candle, input() gives the input of the decision after this candle, once is_ready.
     Sizes as (n, length) of the rolling charts, profile as (bins, ticks per bin).
+    short_profile and long_profile: optional volume profiles over the candles of the short and the superior level,
+    as (bins, ticks per bin); a shorter level spans fewer prices and can be resolved finer than the hour.
     """
 
     def __init__(self, chart: Chart, short: tuple[int, int] = SHORT, long: tuple[int, int] = LONG,
-                 hour: tuple[int, int] = HOUR, profile: tuple[int, int] = (PROFILE_BINS, PROFILE_WIDTH)):
+                 hour: tuple[int, int] = HOUR, profile: tuple[int, int] = (PROFILE_BINS, PROFILE_WIDTH),
+                 short_profile: tuple[int, int] | None = None, long_profile: tuple[int, int] | None = None):
         self.short = RollingChart(*short)
         self.long  = RollingChart(*long)
         self.hour  = RollingChart(*hour)
         self._profile = profile
+        self._short_profile = short_profile
+        self._long_profile = long_profile
         for rolling in (self.short, self.long, self.hour):
             rolling.attach_to(chart)
 
@@ -112,12 +119,15 @@ class Pyramid:
         return self.short.is_full and self.long.is_full and self.hour.is_full
 
     def input(self) -> PyramidInput:
-        """ the input of the decision after the latest finished candle; the profile is centered on its close """
+        """ the input of the decision after the latest finished candle; the profiles are centered on its close """
         latest = self.short.candles[-1].candles[-1]
         short, short_span = sequence(self.short, orders=True)
         long, long_span = sequence(self.long)
+        def level_profile(rolling, size):
+            return profile_bins(rolling.volumes, latest.close, *size) if size else None
         return PyramidInput(latest.index, short, short_span, long, long_span,
-                            profile_bins(self.hour.volumes, latest.close, *self._profile))
+                            profile_bins(self.hour.volumes, latest.close, *self._profile),
+                            level_profile(self.short, self._short_profile), level_profile(self.long, self._long_profile))
 
 
 # forward label (N038): what happens in the next HORIZON candles after a candle

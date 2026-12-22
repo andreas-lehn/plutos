@@ -137,10 +137,10 @@ def tbbo_path():
     return Path(__file__).resolve().parent / "test_tbbo.dbn"
 
 
-def small_pyramid(tbbo_path):
+def small_pyramid(tbbo_path, **profiles):
     """ a pyramid of 4 s candles small enough for the test file (78 candles): short 3 x 1, long 3 x 2, hour 10 """
     chart = Chart(4)
-    pyramid = Pyramid(chart, short=(1, 3), long=(2, 3), hour=(1, 10), profile=(5, 3))
+    pyramid = Pyramid(chart, short=(1, 3), long=(2, 3), hour=(1, 10), profile=(5, 3), **profiles)
     inputs = []
     chart.register_callback(lambda candle, _: inputs.append((candle, pyramid.input() if pyramid.is_ready else None)))
     for sample in marketdata.from_file(tbbo_path):
@@ -165,6 +165,24 @@ def test_pyramid_input_is_the_input_of_the_latest_finished_candle(tbbo_path):
     assert x.profile.tolist() == profile_bins(pyramid.hour.volumes, candle.close, 5, 3).tolist()
     assert (x.short.shape, x.long.shape, x.profile.shape) == ((3, 12), (3, 6), (5, 2))
     assert x.short[-1, SEQUENCE_COLUMNS.index('close')] * x.short_span + min(c.low for c in pyramid.short.candles) == candle.close
+
+
+def test_pyramid_has_no_level_profiles_unless_configured(tbbo_path):
+    _, inputs = small_pyramid(tbbo_path)
+    _, x = inputs[-1]
+    assert x.short_profile is None and x.long_profile is None
+
+
+def test_pyramid_level_profiles_are_the_profiles_of_the_candles_of_their_level(tbbo_path):
+    """ short and long level have their own profile around the close, each with its own bins and width """
+    pyramid, inputs = small_pyramid(tbbo_path, short_profile=(7, 1), long_profile=(9, 3))
+    candle, x = inputs[-1]
+    assert x.short_profile.tolist() == profile_bins(pyramid.short.volumes, candle.close, 7, 1).tolist()
+    assert x.long_profile.tolist() == profile_bins(pyramid.long.volumes, candle.close, 9, 3).tolist()
+    assert (x.short_profile.shape, x.long_profile.shape) == ((7, 2), (9, 2))
+    assert x.short_profile[:, 0].sum() <= pyramid.short.volumes.volume  # only the volume of the level, cut at the edges
+    assert x.short_profile[:, 0].sum() < x.profile[:, 0].sum()          # the short level is a part of the hour
+    assert x.profile.tolist() == profile_bins(pyramid.hour.volumes, candle.close, 5, 3).tolist()   # unchanged
 
 
 T = np.linspace(0, 2 * np.pi, 21)
