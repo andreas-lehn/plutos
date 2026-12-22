@@ -58,20 +58,20 @@ class Normalizer:
         self.std: dict[str, np.ndarray] = {}
 
     def fit(self, days: list[dict[str, np.ndarray]]) -> 'Normalizer':
-        sums = {key: 0.0 for key in KINDS}
-        squares = {key: 0.0 for key in KINDS}
-        counts = {key: 0 for key in KINDS}
+        """ statistics of the inputs the days have (see inputs()) """
+        sums, squares, counts = {}, {}, {}
         for day in days:                                # running sums: the days need not be in memory together
             for key, x in inputs(day).items():
                 y = compress(x, KINDS[key]).reshape(-1, len(KINDS[key]))
-                sums[key] = sums[key] + y.sum(axis=0)
-                squares[key] = squares[key] + (y ** 2).sum(axis=0)
-                counts[key] += len(y)
-        for key, kinds in KINDS.items():
-            if not counts[key]:
-                raise ValueError("Normalizer.fit(): no examples")
-            mean = sums[key] / counts[key]
-            std = np.sqrt(np.maximum(squares[key] / counts[key] - mean ** 2, 0.0))
+                sums[key] = sums.get(key, 0.0) + y.sum(axis=0)
+                squares[key] = squares.get(key, 0.0) + (y ** 2).sum(axis=0)
+                counts[key] = counts.get(key, 0) + len(y)
+        if not counts or not all(counts.values()):
+            raise ValueError("Normalizer.fit(): no examples")
+        for key, count in counts.items():
+            kinds = KINDS[key]
+            mean = sums[key] / count
+            std = np.sqrt(np.maximum(squares[key] / count - mean ** 2, 0.0))
             prices = np.array([kind == PRICE for kind in kinds])
             mean[prices], std[prices] = 0.0, 1.0        # prices are not z-scored
             std[std == 0] = 1.0                         # a constant column stays constant instead of becoming NaN
