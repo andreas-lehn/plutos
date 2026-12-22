@@ -7,7 +7,8 @@
     Cross validation: folds of contiguous days; per fold the AUC on the held-out days and the predictions
     (pred_<tag>_fold<k>.csv) for the evaluation of the entries. --control: the same with the labels shuffled
     within each day, so only what is common to a whole day remains.
-    --final: one model on all training days, saved with its normalizer (for the test days).
+    --final: one model on the training days of datasetcategory, saved with its normalizer (for the test days),
+    and its predictions on the eval days (pred_final_eval.csv), where the threshold of its signal is chosen.
 
     usage: train_entry.py DATA_DIR OUT_DIR [--folds 0,1,2,3,4] [--epochs 8] [--control] [--final]
     e.g.   uv run python -I analysis/train_entry.py ../data/hephaistos/entry_3s ../data/analysis/entry_3s --control
@@ -17,12 +18,14 @@ import torch                                    # first: xgboost before torch cr
 import argparse
 import pickle
 import time
+from datetime import date
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score
 
+from plutos.hephaistos.datasetcategory import category_path
 from plutos.hephaistos.normalize import Normalizer, LEVEL_PROFILES
 from plutos.hephaistos.tcn import PyramidTCN
 
@@ -144,13 +147,24 @@ def main():
           flush=True)
 
     if a.final:
-        norm = Normalizer().fit(days)
-        x, y = stack(days, norm)
+        category = {d['day']: category_path(date.fromisoformat(d['day'])) for d in days}
+        fit_days = [d for d in days if category[d['day']] == 'training']
+        eval_days = [d for d in days if category[d['day']] == 'eval']
+        norm = Normalizer().fit(fit_days)
+        x, y = stack(fit_days, norm)
+        print(f"[final] {len(fit_days)} training days {len(y)} ex, eval days {len(eval_days)} for the threshold", flush=True)
         model = train(x, y, a.epochs, a.seed, 'final')
         torch.save(model.state_dict(), a.out / 'entry_model.pt')
         with open(a.out / 'entry_normalizer.pkl', 'wb') as f:
             pickle.dump(norm, f)
-        print(f"final model and normalizer saved to {a.out}", flush=True)
+        xe, ye = stack(eval_days, norm)
+        pred = pd.DataFrame({'day': np.concatenate([[d['day']] * len(d['label']) for d in eval_days])})
+        for k in INFO:
+            pred[k] = np.concatenate([d[k] for d in eval_days])
+        pred['p'] = predict(model, xe)
+        pred.to_csv(a.out / 'pred_final_eval.csv', index=False)
+        print(f"[final] auc on the eval days {roc_auc_score(ye.numpy(), pred['p']):.4f}; "
+              f"model, normalizer and eval predictions saved to {a.out}", flush=True)
         return
 
     rows = []
