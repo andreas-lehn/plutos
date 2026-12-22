@@ -1,0 +1,85 @@
+#
+# hephaistos/normalize.py
+#
+# Normalization of the inputs of the pattern recognition (N038) before they enter the network.
+#
+# Two steps per column:
+#   1. compress: prices stay as they are (already 0..1 in the window), counts and spans get log1p,
+#      delta gets the signed log1p (it can be negative).
+#   2. z-score: mean 0 and standard deviation 1, with mean and deviation from the training days only,
+#      so that nothing of the test days leaks into the training. Prices are not z-scored.
+#
+
+import numpy as np
+
+from .pyramid import SEQUENCE_COLUMNS, ORDER_COLUMNS
+
+PRICE, LOG, SIGNED = 'price', 'log', 'signed'
+
+KIND = {'open': PRICE, 'high': PRICE, 'low': PRICE, 'close': PRICE, 'volume': LOG, 'delta': SIGNED,
+        **{column: LOG for column in ORDER_COLUMNS}}
+
+KINDS = {
+    'short':   [KIND[c] for c in SEQUENCE_COLUMNS + ORDER_COLUMNS],
+    'long':    [KIND[c] for c in SEQUENCE_COLUMNS],
+    'profile': [LOG, SIGNED],          # volume and delta of each price bin
+    'spans':   [LOG, LOG],             # span of the short and of the long level in ticks
+}
+
+
+def compress(x: np.ndarray, kinds: list[str]) -> np.ndarray:
+    """ step 1: the transform of each column (last axis) according to its kind """
+    if x.shape[-1] != len(kinds):
+        raise ValueError(f"compress(): {x.shape[-1]} columns, but {len(kinds)} kinds")
+    y = np.array(x, dtype=float)
+    for i, kind in enumerate(kinds):
+        if kind == LOG:
+            y[..., i] = np.log1p(y[..., i])
+        elif kind == SIGNED:
+            y[..., i] = np.sign(y[..., i]) * np.log1p(np.abs(y[..., i]))
+    return y
+
+
+def inputs(day: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """ the inputs of the network from a day of the data set: the two spans become one array (examples, 2) """
+    return {'short': day['short'], 'long': day['long'], 'profile': day['profile'],
+            'spans': np.stack([day['short_span'], day['long_span']], axis=1)}
+
+
+class Normalizer:
+    """ fit on the training days, then transform any day
+
+    The statistics of a column are taken over all examples and all time steps (or price bins),
+    so that the shape along time and along the price stays as it is.
+    """
+
+    def __init__(self):
+        self.mean: dict[str, np.ndarray] = {}
+        self.std: dict[str, np.ndarray] = {}
+
+    def fit(self, days: list[dict[str, np.ndarray]]) -> 'Normalizer':
+        sums = {key: 0.0 for key in KINDS}
+        squares = {key: 0.0 for key in KINDS}
+        counts = {key: 0 for key in KINDS}
+        for day in days:                                # running sums: the days need not be in memory together
+            for key, x in inputs(day).items():
+                y = compress(x, KINDS[key]).reshape(-1, len(KINDS[key]))
+                sums[key] = sums[key] + y.sum(axis=0)
+                squares[key] = squares[key] + (y ** 2).sum(axis=0)
+                counts[key] += len(y)
+        for key, kinds in KINDS.items():
+            if not counts[key]:
+                raise ValueError("Normalizer.fit(): no examples")
+            mean = sums[key] / counts[key]
+            std = np.sqrt(np.maximum(squares[key] / counts[key] - mean ** 2, 0.0))
+            prices = np.array([kind == PRICE for kind in kinds])
+            mean[prices], std[prices] = 0.0, 1.0        # prices are not z-scored
+            std[std == 0] = 1.0                         # a constant column stays constant instead of becoming NaN
+            self.mean[key], self.std[key] = mean, std
+        return self
+
+    def transform(self, day: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+        if not self.mean:
+            raise ValueError("Normalizer.transform(): call fit() first")
+        return {key: ((compress(x, KINDS[key]) - self.mean[key]) / self.std[key]).astype(np.float32)
+                for key, x in inputs(day).items()}
