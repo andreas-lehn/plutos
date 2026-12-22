@@ -78,28 +78,30 @@ class ProfileBranch(nn.Module):
 
 
 class PyramidTCN(nn.Module):
-    """ the pattern recognition: short and long level, volume profile and the two spans -> one logit per class
+    """ the pattern recognition: short and long level, volume profile and scalar inputs -> one logit per class
 
+    scalars: number of scalar inputs, passed to forward() after the profile; by default the two spans of the levels,
+    more for further scalars such as the side of an entry. They go directly into the head.
     level_bins: optional volume profiles of the levels (Pyramid short_profile, long_profile), one profile branch
-    for each, with its number of bins; they are passed to forward() after the spans, in the same order.
+    for each, with its number of bins; they are passed to forward() after the scalars, in the same order.
     """
 
     def __init__(self, short_features: int = 12, long_features: int = 6, profile_features: int = 2, bins: int = 45,
                  channels: int = 32, hidden: int = 64, classes: int = 4, dropout: float = 0.1,
-                 dilations: tuple[int, ...] = (1, 2, 4), level_bins: tuple[int, ...] = ()):
+                 dilations: tuple[int, ...] = (1, 2, 4), level_bins: tuple[int, ...] = (), scalars: int = 2):
         super().__init__()
         self.short = SequenceBranch(short_features, channels, dilations, dropout=dropout)
         self.long = SequenceBranch(long_features, channels, dilations, dropout=dropout)
         self.profile = ProfileBranch(profile_features, bins, channels, dropout=dropout)
         self.levels = nn.ModuleList(ProfileBranch(profile_features, b, channels, dropout=dropout) for b in level_bins)
         self.head = nn.Sequential(
-            nn.Linear((3 + len(level_bins)) * channels + 2, hidden), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear((3 + len(level_bins)) * channels + scalars, hidden), nn.ReLU(), nn.Dropout(dropout),
             nn.Linear(hidden, classes))
 
-    def forward(self, short: torch.Tensor, long: torch.Tensor, profile: torch.Tensor, spans: torch.Tensor,
+    def forward(self, short: torch.Tensor, long: torch.Tensor, profile: torch.Tensor, scalars: torch.Tensor,
                 *level_profiles: torch.Tensor) -> torch.Tensor:
         if len(level_profiles) != len(self.levels):
             raise ValueError(f"PyramidTCN: {len(self.levels)} level profiles expected, {len(level_profiles)} given")
         parts = [self.short(short), self.long(long), self.profile(profile)]
         parts += [branch(p) for branch, p in zip(self.levels, level_profiles)]
-        return self.head(torch.cat(parts + [spans], dim=1))
+        return self.head(torch.cat(parts + [scalars], dim=1))

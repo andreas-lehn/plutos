@@ -87,6 +87,22 @@ def test_pyramid_tcn_uses_every_input():
         assert not torch.allclose(model(*changed), reference), f"input {i} has no effect"
 
 
+def test_pyramid_tcn_takes_further_scalar_inputs():
+    """ e.g. the side of an entry next to the two spans """
+    short, long, profile, spans = batch()
+    scalars = torch.cat([spans, torch.ones(4, 1)], dim=1)
+    assert PyramidTCN(scalars=3)(short, long, profile, scalars).shape == (4, 4)
+
+
+def test_pyramid_tcn_uses_its_further_scalar_input():
+    torch.manual_seed(0)
+    model = PyramidTCN(scalars=3).eval()
+    short, long, profile, spans = batch(1)
+    def with_side(side: float):
+        return torch.cat([spans, torch.full((1, 1), side)], dim=1)
+    assert not torch.allclose(model(short, long, profile, with_side(1.0)), model(short, long, profile, with_side(-1.0)))
+
+
 def test_pyramid_tcn_with_level_profiles_gives_one_logit_per_class():
     model = PyramidTCN(level_bins=LEVEL_BINS)
     assert model(*batch(), *level_profiles()).shape == (4, 4)
