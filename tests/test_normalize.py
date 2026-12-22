@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from plutos.hephaistos.normalize import compress, inputs, Normalizer, KINDS, PRICE, LOG, SIGNED
+from plutos.hephaistos.normalize import compress, inputs, Normalizer, KINDS, LEVEL_PROFILES, PRICE, LOG, SIGNED
 
 
 def make_day(n: int, seed: int, scale: float = 1.0) -> dict[str, np.ndarray]:
@@ -18,6 +18,17 @@ def make_day(n: int, seed: int, scale: float = 1.0) -> dict[str, np.ndarray]:
     profile[..., 1] = rng.normal(0, 80 * scale, (n, 45))
     return {'short': level(12), 'long': level(6), 'profile': profile,
             'short_span': rng.integers(5, 60, n), 'long_span': rng.integers(20, 200, n)}
+
+
+def with_level_profiles(day: dict[str, np.ndarray], seed: int) -> dict[str, np.ndarray]:
+    """ the day with volume profiles of the short (77 bins) and the long level (105 bins): less volume than the hour """
+    rng = np.random.default_rng(seed)
+    n = len(day['short'])
+    for key, bins in zip(LEVEL_PROFILES, (77, 105)):
+        p = rng.exponential(5, (n, bins, 2))
+        p[..., 1] = rng.normal(0, 3, (n, bins))
+        day[key] = p
+    return day
 
 
 def test_compress_kinds():
@@ -67,7 +78,8 @@ def test_training_days_mean_0_std_1():
     days = [make_day(200, 4), make_day(100, 5)]
     norm = Normalizer().fit(days)
     out = [norm.transform(day) for day in days]
-    for key, kinds in KINDS.items():
+    for key in out[0]:                                          # the inputs of the days (no level profiles here)
+        kinds = KINDS[key]
         y = np.concatenate([o[key].reshape(-1, len(kinds)) for o in out]).astype(float)
         for i, kind in enumerate(kinds):
             if kind != PRICE:
@@ -89,7 +101,7 @@ def test_test_days_do_not_change_the_statistics():
     a = Normalizer().fit(train)
     b = Normalizer().fit(train)
     b.transform(other)                                          # transforming does not fit
-    for key in KINDS:
+    for key in a.mean:
         assert a.transform(test)[key] == pytest.approx(b.transform(test)[key])
     c = Normalizer().fit(train + [other])                       # fitting on it would change them
     assert not np.allclose(a.transform(test)['short'], c.transform(test)['short'])
@@ -119,3 +131,45 @@ def test_transform_before_fit():
 def test_fit_without_examples():
     with pytest.raises(ValueError):
         Normalizer().fit([])
+
+
+def test_inputs_without_level_profiles_are_unchanged():
+    assert list(inputs(make_day(3, 20))) == ['short', 'long', 'profile', 'spans']
+
+
+def test_inputs_with_level_profiles_in_the_order_of_the_network():
+    day = with_level_profiles(make_day(3, 21), 22)
+    x = inputs(day)
+    assert list(x) == ['short', 'long', 'profile', 'spans', 'short_profile', 'long_profile']
+    assert x['short_profile'] is day['short_profile'] and x['long_profile'] is day['long_profile']
+    assert all(x[key].shape[-1] == len(KINDS[key]) for key in x)
+
+
+def test_level_profiles_mean_0_std_1_on_the_training_days():
+    days = [with_level_profiles(make_day(200, 23), 24), with_level_profiles(make_day(100, 25), 26)]
+    norm = Normalizer().fit(days)
+    out = [norm.transform(day) for day in days]
+    for key in LEVEL_PROFILES:
+        y = np.concatenate([o[key].reshape(-1, 2) for o in out]).astype(float)
+        assert y.mean(axis=0) == pytest.approx([0.0, 0.0], abs=1e-5)
+        assert y.std(axis=0) == pytest.approx([1.0, 1.0], abs=1e-5)
+
+
+def test_level_profiles_have_their_own_statistics():
+    """ the profile of a level has less volume per bin than the hour: its own mean, not the one of the hour """
+    norm = Normalizer().fit([with_level_profiles(make_day(100, 27), 28)])
+    assert norm.mean['short_profile'][0] < norm.mean['profile'][0]
+    assert norm.mean['long_profile'][0] < norm.mean['profile'][0]
+
+
+def test_fit_needs_the_same_inputs_on_all_days():
+    with pytest.raises(ValueError):
+        Normalizer().fit([with_level_profiles(make_day(10, 29), 30), make_day(10, 31)])
+
+
+def test_transform_needs_the_fitted_inputs():
+    plain, levels = make_day(10, 32), with_level_profiles(make_day(10, 33), 34)
+    with pytest.raises(ValueError):
+        Normalizer().fit([plain]).transform(levels)
+    with pytest.raises(ValueError):
+        Normalizer().fit([levels]).transform(plain)

@@ -22,9 +22,13 @@ KIND = {'open': PRICE, 'high': PRICE, 'low': PRICE, 'close': PRICE, 'volume': LO
 KINDS = {
     'short':   [KIND[c] for c in SEQUENCE_COLUMNS + ORDER_COLUMNS],
     'long':    [KIND[c] for c in SEQUENCE_COLUMNS],
-    'profile': [LOG, SIGNED],          # volume and delta of each price bin
+    'profile': [LOG, SIGNED],          # volume and delta of each price bin of the hour
     'spans':   [LOG, LOG],             # span of the short and of the long level in ticks
+    'short_profile': [LOG, SIGNED],    # optional: volume and delta of each price bin of the short level
+    'long_profile':  [LOG, SIGNED],    # optional: volume and delta of each price bin of the superior level
 }
+
+LEVEL_PROFILES = ['short_profile', 'long_profile']     # optional inputs, in the order of PyramidTCN.forward()
 
 
 def compress(x: np.ndarray, kinds: list[str]) -> np.ndarray:
@@ -41,9 +45,14 @@ def compress(x: np.ndarray, kinds: list[str]) -> np.ndarray:
 
 
 def inputs(day: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-    """ the inputs of the network from a day of the data set: the two spans become one array (examples, 2) """
-    return {'short': day['short'], 'long': day['long'], 'profile': day['profile'],
-            'spans': np.stack([day['short_span'], day['long_span']], axis=1)}
+    """ the inputs of the network from a day of the data set, in the order of PyramidTCN.forward()
+
+    The two spans become one array (examples, 2). The level profiles follow, if the day has them.
+    """
+    x = {'short': day['short'], 'long': day['long'], 'profile': day['profile'],
+         'spans': np.stack([day['short_span'], day['long_span']], axis=1)}
+    x.update({key: day[key] for key in LEVEL_PROFILES if key in day})
+    return x
 
 
 class Normalizer:
@@ -61,7 +70,10 @@ class Normalizer:
         """ statistics of the inputs the days have (see inputs()) """
         sums, squares, counts = {}, {}, {}
         for day in days:                                # running sums: the days need not be in memory together
-            for key, x in inputs(day).items():
+            x_day = inputs(day)
+            if sums and list(x_day) != list(sums):
+                raise ValueError(f"Normalizer.fit(): the days have different inputs: {list(sums)} and {list(x_day)}")
+            for key, x in x_day.items():
                 y = compress(x, KINDS[key]).reshape(-1, len(KINDS[key]))
                 sums[key] = sums.get(key, 0.0) + y.sum(axis=0)
                 squares[key] = squares.get(key, 0.0) + (y ** 2).sum(axis=0)
@@ -79,7 +91,11 @@ class Normalizer:
         return self
 
     def transform(self, day: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+        """ the normalized inputs of a day; the day must have exactly the inputs of the fitted days """
         if not self.mean:
             raise ValueError("Normalizer.transform(): call fit() first")
+        x_day = inputs(day)
+        if list(x_day) != list(self.mean):
+            raise ValueError(f"Normalizer.transform(): fitted on {list(self.mean)}, the day has {list(x_day)}")
         return {key: ((compress(x, KINDS[key]) - self.mean[key]) / self.std[key]).astype(np.float32)
-                for key, x in inputs(day).items()}
+                for key, x in x_day.items()}
