@@ -61,7 +61,8 @@ class ProfileBranch(nn.Module):
     """ the volume profile: input (batch, bins, features), output (batch, channels)
 
     The axis is the price, not the time: the convolutions are symmetric, above and below the close are equal.
-    The profile is only pooled from 45 to 15 positions, so that the position of a plateau relative to the close is kept.
+    The profile is only pooled by 3 (e.g. from 45 to 15 positions), so that the position of a plateau
+    relative to the close is kept.
     """
 
     def __init__(self, in_channels: int, bins: int, channels: int = 32, pool: int = 3, dropout: float = 0.1):
@@ -77,18 +78,28 @@ class ProfileBranch(nn.Module):
 
 
 class PyramidTCN(nn.Module):
-    """ the pattern recognition: short and long level, volume profile and the two spans -> one logit per class """
+    """ the pattern recognition: short and long level, volume profile and the two spans -> one logit per class
+
+    level_bins: optional volume profiles of the levels (Pyramid short_profile, long_profile), one profile branch
+    for each, with its number of bins; they are passed to forward() after the spans, in the same order.
+    """
 
     def __init__(self, short_features: int = 12, long_features: int = 6, profile_features: int = 2, bins: int = 45,
                  channels: int = 32, hidden: int = 64, classes: int = 4, dropout: float = 0.1,
-                 dilations: tuple[int, ...] = (1, 2, 4)):
+                 dilations: tuple[int, ...] = (1, 2, 4), level_bins: tuple[int, ...] = ()):
         super().__init__()
         self.short = SequenceBranch(short_features, channels, dilations, dropout=dropout)
         self.long = SequenceBranch(long_features, channels, dilations, dropout=dropout)
         self.profile = ProfileBranch(profile_features, bins, channels, dropout=dropout)
+        self.levels = nn.ModuleList(ProfileBranch(profile_features, b, channels, dropout=dropout) for b in level_bins)
         self.head = nn.Sequential(
-            nn.Linear(3 * channels + 2, hidden), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear((3 + len(level_bins)) * channels + 2, hidden), nn.ReLU(), nn.Dropout(dropout),
             nn.Linear(hidden, classes))
 
-    def forward(self, short: torch.Tensor, long: torch.Tensor, profile: torch.Tensor, spans: torch.Tensor) -> torch.Tensor:
-        return self.head(torch.cat([self.short(short), self.long(long), self.profile(profile), spans], dim=1))
+    def forward(self, short: torch.Tensor, long: torch.Tensor, profile: torch.Tensor, spans: torch.Tensor,
+                *level_profiles: torch.Tensor) -> torch.Tensor:
+        if len(level_profiles) != len(self.levels):
+            raise ValueError(f"PyramidTCN: {len(self.levels)} level profiles expected, {len(level_profiles)} given")
+        parts = [self.short(short), self.long(long), self.profile(profile)]
+        parts += [branch(p) for branch, p in zip(self.levels, level_profiles)]
+        return self.head(torch.cat(parts + [spans], dim=1))

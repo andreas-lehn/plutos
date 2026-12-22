@@ -3,7 +3,8 @@ import torch
 
 from plutos.hephaistos.tcn import SequenceBranch, ProfileBranch, PyramidTCN
 
-WINDOW = 29     # candles of a level of the pyramid
+WINDOW = 29                 # candles of a level of the pyramid
+LEVEL_BINS = (77, 105)      # bins of the volume profiles of the short and the long level
 
 
 def batch(b: int = 4, seed: int = 0):
@@ -11,6 +12,12 @@ def batch(b: int = 4, seed: int = 0):
     g = torch.Generator().manual_seed(seed)
     return (torch.randn(b, WINDOW, 12, generator=g), torch.randn(b, WINDOW, 6, generator=g),
             torch.randn(b, 45, 2, generator=g), torch.randn(b, 2, generator=g))
+
+
+def level_profiles(b: int = 4, seed: int = 1):
+    """ random volume profiles of the short (b, 77, 2) and the long level (b, 105, 2) """
+    g = torch.Generator().manual_seed(seed)
+    return tuple(torch.randn(b, n, 2, generator=g) for n in LEVEL_BINS)
 
 
 def test_pyramid_tcn_gives_one_logit_per_class():
@@ -57,11 +64,13 @@ def test_two_blocks_do_not_see_the_whole_window():
     assert torch.equal(branch(x), branch(y))
 
 
-def test_profile_branch_depends_on_both_ends_of_the_profile():
+@pytest.mark.parametrize("bins", (45,) + LEVEL_BINS)
+def test_profile_branch_depends_on_both_ends_of_the_profile(bins):
+    """ also if the pooling by 3 does not divide the bins (77): the convolutions reach the last bins """
     torch.manual_seed(0)
-    branch = ProfileBranch(2, 45).eval()
-    x = torch.randn(1, 45, 2)
-    for i in (0, 44):
+    branch = ProfileBranch(2, bins).eval()
+    x = torch.randn(1, bins, 2)
+    for i in (0, bins - 1):
         y = x.clone()
         y[0, i] += 1.0
         assert not torch.allclose(branch(x), branch(y))
@@ -73,6 +82,35 @@ def test_pyramid_tcn_uses_every_input():
     inputs = batch(1)
     reference = model(*inputs)
     for i in range(4):
+        changed = [t.clone() for t in inputs]
+        changed[i] += 1.0
+        assert not torch.allclose(model(*changed), reference), f"input {i} has no effect"
+
+
+def test_pyramid_tcn_with_level_profiles_gives_one_logit_per_class():
+    model = PyramidTCN(level_bins=LEVEL_BINS)
+    assert model(*batch(), *level_profiles()).shape == (4, 4)
+
+
+def test_pyramid_tcn_with_level_profiles_is_still_small():
+    """ about 129,000 parameters: a profile branch per level (28,400 and 38,640) and a wider head """
+    n = sum(p.numel() for p in PyramidTCN(level_bins=LEVEL_BINS).parameters())
+    assert 100_000 < n < 150_000
+
+
+def test_pyramid_tcn_needs_its_level_profiles():
+    with pytest.raises(ValueError):
+        PyramidTCN(level_bins=LEVEL_BINS)(*batch())
+    with pytest.raises(ValueError):
+        PyramidTCN()(*batch(), *level_profiles())
+
+
+def test_pyramid_tcn_uses_every_input_including_the_level_profiles():
+    torch.manual_seed(0)
+    model = PyramidTCN(level_bins=LEVEL_BINS).eval()
+    inputs = batch(1) + level_profiles(1)
+    reference = model(*inputs)
+    for i in range(6):
         changed = [t.clone() for t in inputs]
         changed[i] += 1.0
         assert not torch.allclose(model(*changed), reference), f"input {i} has no effect"
