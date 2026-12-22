@@ -79,10 +79,11 @@ class PyramidTCN(nn.Module):
     """ the pattern recognition: short and long level, volume profile and the two spans -> one logit per class """
 
     def __init__(self, short_features: int = 12, long_features: int = 6, profile_features: int = 2, bins: int = 45,
-                 channels: int = 32, hidden: int = 64, classes: int = 4, dropout: float = 0.1):
+                 channels: int = 32, hidden: int = 64, classes: int = 4, dropout: float = 0.1,
+                 dilations: tuple[int, ...] = (1, 2)):
         super().__init__()
-        self.short = SequenceBranch(short_features, channels, dropout=dropout)
-        self.long = SequenceBranch(long_features, channels, dropout=dropout)
+        self.short = SequenceBranch(short_features, channels, dilations, dropout=dropout)
+        self.long = SequenceBranch(long_features, channels, dilations, dropout=dropout)
         self.profile = ProfileBranch(profile_features, bins, channels, dropout=dropout)
         self.head = nn.Sequential(
             nn.Linear(3 * channels + 2, hidden), nn.ReLU(), nn.Dropout(dropout),
