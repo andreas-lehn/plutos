@@ -10,7 +10,7 @@
     --final: one model on the training days of datasetcategory, saved with its normalizer (for the test days),
     and its predictions on the eval days (pred_final_eval.csv), where the threshold of its signal is chosen.
 
-    usage: train_entry.py DATA_DIR OUT_DIR [--n-folds 5] [--folds 0,1] [--epochs 8] [--control] [--final]
+    usage: train_entry.py DATA_DIR OUT_DIR [--n-folds 5] [--folds 0,1] [--epochs 8] [--control] [--final] [--epoch-auc]
     e.g.   uv run python -I analysis/train_entry.py ../data/hephaistos/entry_3s ../data/analysis/entry_3s --control
 """
 import torch                                    # first: xgboost before torch crashes (two libomp copies)
@@ -71,7 +71,8 @@ def build_model(x: dict) -> PyramidTCN:
                       level_bins=tuple(x[k].shape[1] for k in LEVEL_PROFILES if k in x))
 
 
-def train(x: dict, y: torch.Tensor, epochs: int, seed: int, tag: str, batch: int = 512) -> PyramidTCN:
+def train(x: dict, y: torch.Tensor, epochs: int, seed: int, tag: str, batch: int = 512, held: tuple = None) -> PyramidTCN:
+    """ held: (x, y) of the held-out days, to print their AUC after every epoch (a diagnosis of the training) """
     torch.manual_seed(seed)
     model = build_model(x)
     counts = torch.bincount(y, minlength=2).float()
@@ -88,7 +89,10 @@ def train(x: dict, y: torch.Tensor, epochs: int, seed: int, tag: str, batch: int
             loss.backward()
             opt.step()
             total += loss.item() * len(idx)
-        print(f"[{tag}] epoch {epoch + 1}: train loss {total / len(y):.4f}, {time.time() - t0:.0f} s", flush=True)
+        msg = f"[{tag}] epoch {epoch + 1}: train loss {total / len(y):.4f}, {time.time() - t0:.0f} s"
+        if held is not None:
+            msg += f", held-out auc {roc_auc_score(held[1].numpy(), predict(model, held[0])):.4f}"
+        print(msg, flush=True)
     return model
 
 
@@ -102,7 +106,7 @@ def predict(model: PyramidTCN, x: dict, batch: int = 4096) -> np.ndarray:
     return torch.cat(out).numpy()
 
 
-def run_fold(days, fold, folds, epochs, seed, out_dir, tag) -> dict:
+def run_fold(days, fold, folds, epochs, seed, out_dir, tag, epoch_auc=False) -> dict:
     blocks = np.array_split(np.arange(len(days)), folds)
     held = set(blocks[fold])
     train_days = [d for i, d in enumerate(days) if i not in held]
@@ -112,7 +116,7 @@ def run_fold(days, fold, folds, epochs, seed, out_dir, tag) -> dict:
     xte, yte = stack(test_days, norm)
     print(f"[{tag}] fold {fold}: train {len(train_days)} days {len(ytr)} ex ({ytr.float().mean():.1%} positive), "
           f"held out {len(test_days)} days {test_days[0]['day']}..{test_days[-1]['day']} {len(yte)} ex", flush=True)
-    model = train(xtr, ytr, epochs, seed, f'{tag} fold {fold}')
+    model = train(xtr, ytr, epochs, seed, f'{tag} fold {fold}', held=(xte, yte) if epoch_auc else None)
     p = predict(model, xte)
     y = yte.numpy()
     sides = np.concatenate([d['side'] for d in test_days])
@@ -139,6 +143,7 @@ def main():
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--control', action='store_true')
     ap.add_argument('--final', action='store_true')
+    ap.add_argument('--epoch-auc', action='store_true', help='print the AUC of the held-out days after every epoch')
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -171,7 +176,7 @@ def main():
     runs = [('model', days)] + ([('control', shuffle_labels(days, a.seed))] if a.control else [])
     for fold in [int(f) for f in a.folds.split(',')] if a.folds else range(a.n_folds):
         for tag, ds in runs:            # model and control fold by fold: comparable early
-            rows.append(run_fold(ds, fold, a.n_folds, a.epochs, a.seed, a.out, tag))
+            rows.append(run_fold(ds, fold, a.n_folds, a.epochs, a.seed, a.out, tag, a.epoch_auc))
             pd.DataFrame(rows).to_csv(a.out / 'folds.csv', index=False)
     print(pd.DataFrame(rows).groupby('tag')[['auc', 'auc_long', 'auc_short']].agg(['mean', 'min', 'max']).round(4))
     print(f"total {time.time() - t0:.0f} s")
