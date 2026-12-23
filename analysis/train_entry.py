@@ -169,8 +169,8 @@ def main():
 
     rows = []
     runs = [('model', days)] + ([('control', shuffle_labels(days, a.seed))] if a.control else [])
-    for tag, ds in runs:
-        for fold in [int(f) for f in a.folds.split(',')] if a.folds else range(a.n_folds):
+    for fold in [int(f) for f in a.folds.split(',')] if a.folds else range(a.n_folds):
+        for tag, ds in runs:            # model and control fold by fold: comparable early
             rows.append(run_fold(ds, fold, a.n_folds, a.epochs, a.seed, a.out, tag))
             pd.DataFrame(rows).to_csv(a.out / 'folds.csv', index=False)
     print(pd.DataFrame(rows).groupby('tag')[['auc', 'auc_long', 'auc_short']].agg(['mean', 'min', 'max']).round(4))
