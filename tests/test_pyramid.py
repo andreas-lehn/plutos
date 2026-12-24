@@ -7,7 +7,7 @@ from plutos.sample import VolumeProfile
 from plutos.chart import Candle, Chart, RollingChart
 from plutos import marketdata
 from types import SimpleNamespace
-from plutos.hephaistos.pyramid import profile_bins, sequence, SEQUENCE_COLUMNS, ORDER_COLUMNS, Pyramid
+from plutos.hephaistos.pyramid import profile_bins, scaled_profile_bins, sequence, SEQUENCE_COLUMNS, ORDER_COLUMNS, Pyramid
 from plutos.hephaistos.pyramid import shape, forward_labels, LABELS, NO_LABEL
 from plutos.hephaistos.pyramid import dataset_path, write_day, load_day
 
@@ -55,6 +55,76 @@ def test_profile_bins_need_an_odd_number_of_bins_and_ticks(n, width):
     """ odd, so that the center bin is centered on the center price """
     with pytest.raises(ValueError):
         profile_bins(VolumeProfile(), center=1000, n=n, width=width)
+
+
+def test_scaled_profile_bins_split_each_price_over_the_bins_it_overlaps():
+    """ span 3 (999-1001): the bins reach from 997 to 1003, 2 ticks each: 997-999, 999-1001, 1001-1003;
+        the ticks of 999 (998.5-999.5) and 1001 (1000.5-1001.5) lie half in the middle bin """
+    profile = make_profile([(999, 2, 2), (1000, 4, -4), (1001, 2, 2)])
+    bins = scaled_profile_bins(profile, center=1000, n=3)
+    assert bins.shape == (3, 2)
+    np.testing.assert_allclose(bins[:, 0], [1 / 8, 6 / 8, 1 / 8])     # volume
+    np.testing.assert_allclose(bins[:, 1], [1 / 8, -2 / 8, 1 / 8])    # delta
+
+
+@pytest.mark.parametrize("center", [999, 1000, 1001])
+def test_scaled_profile_bins_look_the_same_on_every_scale(center):
+    """ the same profile stretched over three times as many ticks: each price becomes three with a third of its volume """
+    trades = [(999, 3, 3), (1000, 6, -6), (1001, 9, 0)]
+    small = make_profile(trades)
+    large = make_profile([(3 * price + i, volume // 3, delta // 3) for price, volume, delta in trades for i in (-1, 0, 1)])
+    np.testing.assert_allclose(scaled_profile_bins(large, center=3 * center, n=7),
+                               scaled_profile_bins(small, center=center, n=7))
+
+
+def test_scaled_profile_bins_are_shares_of_the_volume():
+    """ the volumes add up to 1, the deltas to the delta of the profile per volume; the volume level does not count """
+    profile = make_profile([(990, 5, 5), (995, 10, -2), (1000, 5, 1)])
+    bins = scaled_profile_bins(profile, center=995, n=9)
+    assert bins[:, 0].sum() == pytest.approx(1)
+    assert bins[:, 1].sum() == pytest.approx(4 / 20)
+    tenfold = make_profile([(990, 50, 50), (995, 100, -20), (1000, 50, 10)])
+    np.testing.assert_allclose(scaled_profile_bins(tenfold, center=995, n=9), bins)
+
+
+@pytest.mark.parametrize("center, empty", [(990, slice(0, 2)), (1000, slice(3, 5))])
+def test_scaled_profile_bins_hold_the_whole_profile_wherever_the_center_lies(center, empty):
+    """ span 11 (990-1000), bins of 4.4 ticks: with the center at the low (high) of the profile
+        the lowest (highest) two bins stay empty, the side the price did not come from """
+    profile = make_profile([(price, 1, 0) for price in range(990, 1001)])
+    bins = scaled_profile_bins(profile, center=center, n=5)
+    assert bins[:, 0].sum() == pytest.approx(1)
+    assert not bins[empty].any()
+
+
+def test_scaled_profile_bins_of_a_single_price():
+    """ span 1: the bins reach from 999 to 1001, 2/3 tick each; the tick of 1000 (999.5-1000.5) lies mostly in the middle """
+    bins = scaled_profile_bins(make_profile([(1000, 4, 2)]), center=1000, n=3)
+    np.testing.assert_allclose(bins[:, 0], [1 / 6, 2 / 3, 1 / 6])
+    np.testing.assert_allclose(bins[:, 1], [1 / 12, 1 / 3, 1 / 12])
+
+
+def test_scaled_profile_bins_leave_the_profile_unchanged():
+    profile = make_profile([(999, 2, 2), (1001, 3, -3)])
+    scaled_profile_bins(profile, center=1000, n=5)
+    assert (profile.volume, profile.delta, profile.low, profile.high) == (5, -1, 999, 1001)
+
+
+def test_scaled_profile_bins_of_an_empty_profile_are_zero():
+    bins = scaled_profile_bins(VolumeProfile(), center=1000, n=5)
+    assert bins.shape == (5, 2) and not bins.any()
+
+
+@pytest.mark.parametrize("n", [4, 0, -1])
+def test_scaled_profile_bins_need_an_odd_number_of_bins(n):
+    """ odd, so that the middle bin is centered on the center price """
+    with pytest.raises(ValueError):
+        scaled_profile_bins(make_profile([(1000, 1, 0)]), center=1000, n=n)
+
+
+def test_scaled_profile_bins_need_the_center_in_the_profile():
+    with pytest.raises(ValueError):
+        scaled_profile_bins(make_profile([(999, 1, 0), (1001, 1, 0)]), center=1002, n=5)
 
 
 def make_candle(index: int, trades: list[tuple[int, int, int]], orders: list[tuple[str, int, int]] = (), size: int = 4) -> Candle:

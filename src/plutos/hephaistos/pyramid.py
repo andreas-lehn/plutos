@@ -46,6 +46,38 @@ def profile_bins(profile: VolumeProfile, center: int, n: int = PROFILE_BINS, wid
     return bins
 
 
+def scaled_profile_bins(profile: VolumeProfile, center: int, n: int) -> np.ndarray:
+    """ the profile without scale: volume and delta in n bins relative to the span of the profile,
+    so that the footprint does not carry the ATR (N043)
+
+    The span is the number of prices from the lowest to the highest price of the profile: high - low + 1 ticks.
+    The bins reach from center - span to center + span, so that the whole profile fits wherever the center lies in it.
+    They are 2 * span / n ticks wide, the middle bin is centered on the center price.
+    Each price fills its tick evenly: its volume and delta are split over the bins in proportion to the overlap,
+    so that the bins show no pattern of the tick grid. A profile stretched over k times as many ticks
+    gives the same bins: a profile looks the same on every scale.
+
+    Returns an array of shape (n, 2): column 0 volume, column 1 delta, both as shares of the volume of the profile
+    (the volumes add up to 1), row 0 the lowest prices. An empty profile gives zeros. The profile stays unchanged.
+    """
+    if n <= 0 or n % 2 == 0:
+        raise ValueError(f"scaled_profile_bins(): 'n' ({n}) must be odd and greater than zero")
+    bins = np.zeros((n, 2))
+    if profile.volume == 0:
+        return bins
+    if not profile.low <= center <= profile.high:
+        raise ValueError(f"scaled_profile_bins(): the center {center} lies outside the profile "
+                         f"({profile.low} - {profile.high})")
+    prices = np.arange(profile.low, profile.high + 1)
+    span = len(prices)
+    edges = center - span + np.arange(n + 1) * (2 * span / n)     # of the bins
+    bounds = np.append(prices - 0.5, profile.high + 0.5)           # of the ticks of the prices
+    for column, values in enumerate(([profile[p] for p in prices], [profile.delta_at(p) for p in prices])):
+        below = np.concatenate([[0], np.cumsum(values)])           # volume (delta) below each bound
+        bins[:, column] = np.diff(np.interp(edges, bounds, below)) / profile.volume
+    return bins
+
+
 SEQUENCE_COLUMNS = ['open', 'high', 'low', 'close', 'volume', 'delta']
 ORDER_COLUMNS    = ['orders_buy', 'orders_sell', 'max_order_buy', 'max_order_sell', 'spread_mean', 'spread_max']
 
