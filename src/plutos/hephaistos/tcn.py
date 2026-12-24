@@ -3,6 +3,7 @@
 #
 # The network of the pattern recognition (N038): a temporal convolutional network (TCN)
 # for each level of the pyramid, a convolution over the price bins of the volume profile and a common head.
+# FootprintNet: only the volume profiles without scale, with the same profile branches and head (N043).
 #
 
 import torch
@@ -105,3 +106,25 @@ class PyramidTCN(nn.Module):
         parts = [self.short(short), self.long(long), self.profile(profile)]
         parts += [branch(p) for branch, p in zip(self.levels, level_profiles)]
         return self.head(torch.cat(parts + [scalars], dim=1))
+
+
+class FootprintNet(nn.Module):
+    """ the footprint alone: volume profiles without scale (hour, short and long level) -> one logit per class
+
+    No candles, no spans, no time of day: every input that shows the price movement teaches the network the ATR
+    (N043). Each profile has its own profile branch, as in the PyramidTCN; the head is the same.
+    profiles: number of volume profiles, passed to forward() in the order of the data set.
+    """
+
+    def __init__(self, profiles: int = 3, features: int = 2, bins: int = 31, channels: int = 32, hidden: int = 64,
+                 classes: int = 3, dropout: float = 0.1):
+        super().__init__()
+        self.branches = nn.ModuleList(ProfileBranch(features, bins, channels, dropout=dropout) for _ in range(profiles))
+        self.head = nn.Sequential(
+            nn.Linear(profiles * channels, hidden), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(hidden, classes))
+
+    def forward(self, *profiles: torch.Tensor) -> torch.Tensor:
+        if len(profiles) != len(self.branches):
+            raise ValueError(f"FootprintNet: {len(self.branches)} profiles expected, {len(profiles)} given")
+        return self.head(torch.cat([branch(p) for branch, p in zip(self.branches, profiles)], dim=1))

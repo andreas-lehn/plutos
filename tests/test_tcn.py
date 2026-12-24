@@ -1,10 +1,11 @@
 import pytest
 import torch
 
-from plutos.hephaistos.tcn import SequenceBranch, ProfileBranch, PyramidTCN
+from plutos.hephaistos.tcn import SequenceBranch, ProfileBranch, PyramidTCN, FootprintNet
 
 WINDOW = 29                 # candles of a level of the pyramid
 LEVEL_BINS = (77, 105)      # bins of the volume profiles of the short and the long level
+FOOTPRINT_BINS = 31         # bins of each volume profile without scale (hour, short and long level)
 
 
 def batch(b: int = 4, seed: int = 0):
@@ -64,9 +65,9 @@ def test_two_blocks_do_not_see_the_whole_window():
     assert torch.equal(branch(x), branch(y))
 
 
-@pytest.mark.parametrize("bins", (45,) + LEVEL_BINS)
+@pytest.mark.parametrize("bins", (45,) + LEVEL_BINS + (FOOTPRINT_BINS,))
 def test_profile_branch_depends_on_both_ends_of_the_profile(bins):
-    """ also if the pooling by 3 does not divide the bins (77): the convolutions reach the last bins """
+    """ also if the pooling by 3 does not divide the bins (77, 31): the convolutions reach the last bins """
     torch.manual_seed(0)
     branch = ProfileBranch(2, bins).eval()
     x = torch.randn(1, bins, 2)
@@ -130,3 +131,38 @@ def test_pyramid_tcn_uses_every_input_including_the_level_profiles():
         changed = [t.clone() for t in inputs]
         changed[i] += 1.0
         assert not torch.allclose(model(*changed), reference), f"input {i} has no effect"
+
+
+def footprints(b: int = 4, seed: int = 2):
+    """ random volume profiles without scale of the hour, the short and the long level, (b, 31, 2) each """
+    g = torch.Generator().manual_seed(seed)
+    return tuple(torch.randn(b, FOOTPRINT_BINS, 2, generator=g) for _ in range(3))
+
+
+def test_footprint_net_gives_one_logit_per_class():
+    """ side, up and down """
+    assert FootprintNet()(*footprints()).shape == (4, 3)
+
+
+def test_footprint_net_is_small():
+    """ 45,523 parameters: three profile branches of 13,040 and a head of 6,403 """
+    n = sum(p.numel() for p in FootprintNet().parameters())
+    assert 40_000 < n < 50_000
+
+
+def test_footprint_net_uses_every_profile():
+    torch.manual_seed(0)
+    model = FootprintNet().eval()
+    inputs = footprints(1)
+    reference = model(*inputs)
+    for i in range(3):
+        changed = [t.clone() for t in inputs]
+        changed[i] += 1.0
+        assert not torch.allclose(model(*changed), reference), f"profile {i} has no effect"
+
+
+def test_footprint_net_needs_its_profiles():
+    with pytest.raises(ValueError):
+        FootprintNet()(*footprints()[:2])
+    with pytest.raises(ValueError):
+        FootprintNet(profiles=2)(*footprints())
