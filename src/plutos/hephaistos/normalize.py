@@ -60,7 +60,12 @@ class Normalizer:
 
     The statistics of a column are taken over all examples and all time steps (or price bins),
     so that the shape along time and along the price stays as it is.
+    The inputs of a day and the kinds of their columns are class attributes: a data set with other inputs
+    gets a subclass, and normalizers saved before still load (pickle keeps only mean and std).
     """
+
+    kinds = KINDS                       # the kinds of the columns of each input
+    inputs = staticmethod(inputs)       # the inputs of the network from a day of the data set: inputs() above
 
     def __init__(self):
         self.mean: dict[str, np.ndarray] = {}
@@ -70,18 +75,18 @@ class Normalizer:
         """ statistics of the inputs the days have (see inputs()) """
         sums, squares, counts = {}, {}, {}
         for day in days:                                # running sums: the days need not be in memory together
-            x_day = inputs(day)
+            x_day = self.inputs(day)
             if sums and list(x_day) != list(sums):
                 raise ValueError(f"Normalizer.fit(): the days have different inputs: {list(sums)} and {list(x_day)}")
             for key, x in x_day.items():
-                y = compress(x, KINDS[key]).reshape(-1, len(KINDS[key]))
+                y = compress(x, self.kinds[key]).reshape(-1, len(self.kinds[key]))
                 sums[key] = sums.get(key, 0.0) + y.sum(axis=0)
                 squares[key] = squares.get(key, 0.0) + (y ** 2).sum(axis=0)
                 counts[key] = counts.get(key, 0) + len(y)
         if not counts or not all(counts.values()):
             raise ValueError("Normalizer.fit(): no examples")
         for key, count in counts.items():
-            kinds = KINDS[key]
+            kinds = self.kinds[key]
             mean = sums[key] / count
             std = np.sqrt(np.maximum(squares[key] / count - mean ** 2, 0.0))
             prices = np.array([kind == PRICE for kind in kinds])
@@ -94,8 +99,8 @@ class Normalizer:
         """ the normalized inputs of a day; the day must have exactly the inputs of the fitted days """
         if not self.mean:
             raise ValueError("Normalizer.transform(): call fit() first")
-        x_day = inputs(day)
+        x_day = self.inputs(day)
         if list(x_day) != list(self.mean):
             raise ValueError(f"Normalizer.transform(): fitted on {list(self.mean)}, the day has {list(x_day)}")
-        return {key: ((compress(x, KINDS[key]) - self.mean[key]) / self.std[key]).astype(np.float32)
+        return {key: ((compress(x, self.kinds[key]) - self.mean[key]) / self.std[key]).astype(np.float32)
                 for key, x in x_day.items()}

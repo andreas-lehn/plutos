@@ -1,3 +1,5 @@
+import pickle
+
 import numpy as np
 import pytest
 
@@ -173,3 +175,14 @@ def test_transform_needs_the_fitted_inputs():
         Normalizer().fit([plain]).transform(levels)
     with pytest.raises(ValueError):
         Normalizer().fit([levels]).transform(plain)
+
+
+def test_a_saved_normalizer_loads_and_transforms_the_same():
+    """ pickle keeps only mean and std: inputs and kinds come from the class, so normalizers saved before still load """
+    day = with_level_profiles(make_day(30, 35), 36)
+    norm = Normalizer().fit([day])
+    loaded = pickle.loads(pickle.dumps(norm))
+    assert set(vars(loaded)) == {'mean', 'std'}
+    expected, got = norm.transform(day), loaded.transform(day)
+    assert list(got) == list(expected)
+    assert all(np.array_equal(got[key], expected[key]) for key in expected)
