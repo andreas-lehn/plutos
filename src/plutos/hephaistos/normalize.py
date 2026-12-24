@@ -5,16 +5,18 @@
 #
 # Two steps per column:
 #   1. compress: prices stay as they are (already 0..1 in the window), counts and spans get log1p,
-#      delta gets the signed log1p (it can be negative).
+#      delta gets the signed log1p (it can be negative). Shares stay as they are (already -1..1).
 #   2. z-score: mean 0 and standard deviation 1, with mean and deviation from the training days only,
 #      so that nothing of the test days leaks into the training. Prices are not z-scored.
+#
+# The data set of the footprint without scale (N043) has its own inputs: FootprintNormalizer.
 #
 
 import numpy as np
 
 from .pyramid import SEQUENCE_COLUMNS, ORDER_COLUMNS
 
-PRICE, LOG, SIGNED = 'price', 'log', 'signed'
+PRICE, LOG, SIGNED, SHARE = 'price', 'log', 'signed', 'share'
 
 KIND = {'open': PRICE, 'high': PRICE, 'low': PRICE, 'close': PRICE, 'volume': LOG, 'delta': SIGNED,
         **{column: LOG for column in ORDER_COLUMNS}}
@@ -104,3 +106,22 @@ class Normalizer:
             raise ValueError(f"Normalizer.transform(): fitted on {list(self.mean)}, the day has {list(x_day)}")
         return {key: ((compress(x, self.kinds[key]) - self.mean[key]) / self.std[key]).astype(np.float32)
                 for key, x in x_day.items()}
+
+
+FOOTPRINT = ['hour', 'short', 'long']          # the volume profiles without scale, in the order of FootprintNet.forward()
+FOOTPRINT_KINDS = {key: [SHARE, SHARE] for key in FOOTPRINT}     # volume and delta as shares of the profile volume
+
+
+def footprint_inputs(day: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """ the inputs of the FootprintNet from a day of the footprint data set: its three volume profiles """
+    return {key: day[key] for key in FOOTPRINT}
+
+
+class FootprintNormalizer(Normalizer):
+    """ the footprint without scale: the shares are not compressed, only z-scored
+
+    Each profile has its own statistics: the delta shares of the hour spread far less than those of the levels.
+    """
+
+    kinds = FOOTPRINT_KINDS
+    inputs = staticmethod(footprint_inputs)

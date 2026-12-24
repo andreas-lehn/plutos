@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from plutos.hephaistos.normalize import compress, inputs, Normalizer, KINDS, LEVEL_PROFILES, PRICE, LOG, SIGNED
+from plutos.hephaistos.normalize import SHARE, FOOTPRINT, footprint_inputs, FootprintNormalizer
 
 
 def make_day(n: int, seed: int, scale: float = 1.0) -> dict[str, np.ndarray]:
@@ -186,3 +187,83 @@ def test_a_saved_normalizer_loads_and_transforms_the_same():
     expected, got = norm.transform(day), loaded.transform(day)
     assert list(got) == list(expected)
     assert all(np.array_equal(got[key], expected[key]) for key in expected)
+
+
+
+def make_footprint_day(n: int, seed: int, spread: tuple = (0.2, 1.0, 0.6)) -> dict[str, np.ndarray]:
+    """ a day of the footprint data set: three profiles (n, 31, 2), volume shares with sum 1, delta shares
+    between -volume and +volume, spread by profile; label, atr and thr are no inputs """
+    rng = np.random.default_rng(seed)
+    day = {'index': np.arange(n), 'label': rng.integers(0, 3, n), 'atr': rng.exponential(5, n), 'thr': rng.random(n)}
+    for key, s in zip(FOOTPRINT, spread):
+        volume = rng.exponential(1.0, (n, 31))
+        volume /= volume.sum(axis=1, keepdims=True)
+        delta = volume * rng.uniform(-s, s, (n, 31))
+        day[key] = np.stack([volume, delta], axis=2).astype(np.float32)
+    return day
+
+
+def test_compress_keeps_shares():
+    x = np.array([[0.25, -0.1], [0.75, 0.3]])
+    assert compress(x, [SHARE, SHARE]).tolist() == x.tolist()
+
+
+def test_footprint_inputs_in_the_order_of_the_network():
+    """ only the three profiles: label, atr and thr of the data set are no inputs """
+    day = make_footprint_day(3, 40)
+    x = footprint_inputs(day)
+    assert list(x) == ['hour', 'short', 'long']
+    assert all(x[key] is day[key] for key in x)
+
+
+def test_footprint_normalizer_mean_0_std_1_on_the_training_days():
+    days = [make_footprint_day(200, 41), make_footprint_day(100, 42)]
+    norm = FootprintNormalizer().fit(days)
+    out = [norm.transform(day) for day in days]
+    assert list(out[0]) == FOOTPRINT
+    for key in FOOTPRINT:
+        y = np.concatenate([o[key].reshape(-1, 2) for o in out]).astype(float)
+        assert y.mean(axis=0) == pytest.approx([0.0, 0.0], abs=1e-5)
+        assert y.std(axis=0) == pytest.approx([1.0, 1.0], abs=1e-5)
+        assert out[0][key].shape == (200, 31, 2) and out[0][key].dtype == np.float32
+
+
+def test_footprint_normalizer_only_shifts_and_scales_the_shares():
+    """ no log: (share - mean) / std with the mean and std of the column over all examples and bins """
+    day = make_footprint_day(100, 43)
+    out = FootprintNormalizer().fit([day]).transform(day)
+    for key in FOOTPRINT:
+        x = day[key].reshape(-1, 2).astype(float)
+        expected = (day[key] - x.mean(axis=0)) / x.std(axis=0)
+        assert out[key] == pytest.approx(expected, abs=1e-4)
+
+
+def test_footprint_normalizer_keeps_the_shape_of_the_profile():
+    """ the same shift and scale for every bin: the bin with the most volume stays the same """
+    day = make_footprint_day(100, 44)
+    out = FootprintNormalizer().fit([day]).transform(day)
+    for key in FOOTPRINT:
+        assert (out[key][..., 0].argmax(axis=1) == day[key][..., 0].argmax(axis=1)).all()
+
+
+def test_footprint_normalizer_statistics_per_profile():
+    """ the delta of the hour spreads less than the delta of the levels: each profile has its own std """
+    norm = FootprintNormalizer().fit([make_footprint_day(200, 45, spread=(0.1, 1.0, 0.5))])
+    assert norm.std['hour'][1] < norm.std['long'][1] < norm.std['short'][1]
+
+
+def test_footprint_normalizer_needs_a_day_of_the_footprint_data_set():
+    """ short and long are candles in the data set of the pyramid: a day of it has no hour profile """
+    with pytest.raises(KeyError):
+        FootprintNormalizer().fit([make_day(10, 46)])
+    with pytest.raises(KeyError):
+        Normalizer().fit([make_footprint_day(10, 47)])
+
+
+def test_a_saved_footprint_normalizer_loads_and_transforms_the_same():
+    day = make_footprint_day(30, 48)
+    norm = FootprintNormalizer().fit([day])
+    loaded = pickle.loads(pickle.dumps(norm))
+    assert isinstance(loaded, FootprintNormalizer) and set(vars(loaded)) == {'mean', 'std'}
+    expected, got = norm.transform(day), loaded.transform(day)
+    assert all(np.array_equal(got[key], expected[key]) for key in FOOTPRINT)
