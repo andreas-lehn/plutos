@@ -315,6 +315,11 @@ class RollingCandle:
         return min(c.low for c in self._candles) if self._candles else None
 
     @property
+    def average(self) -> float | None:
+        """ the volume weighted average price (VWAP) of all trades of its candles, exact as Candle.average """
+        return self.volumes.average if self._candles else None
+
+    @property
     def close(self) -> float | None:
         return self._candles[-1].close if self._candles else None
 
