@@ -5,6 +5,8 @@ import pytest
 
 from plutos.hephaistos.normalize import compress, inputs, Normalizer, KINDS, LEVEL_PROFILES, PRICE, LOG, SIGNED
 from plutos.hephaistos.normalize import SHARE, FOOTPRINT, footprint_inputs, FootprintNormalizer
+from plutos.hephaistos.normalize import ATR_FREE, ATR_FREE_KINDS, atr_free_inputs, AtrFreeNormalizer
+from plutos.hephaistos.pyramid import SCALED_SEQUENCE_COLUMNS
 
 
 def make_day(n: int, seed: int, scale: float = 1.0) -> dict[str, np.ndarray]:
@@ -267,3 +269,81 @@ def test_a_saved_footprint_normalizer_loads_and_transforms_the_same():
     assert isinstance(loaded, FootprintNormalizer) and set(vars(loaded)) == {'mean', 'std'}
     expected, got = norm.transform(day), loaded.transform(day)
     assert all(np.array_equal(got[key], expected[key]) for key in FOOTPRINT)
+
+
+PRICES = 5                                      # open, high, low, close and average come first in scaled_sequence()
+
+
+def make_atr_free_day(n: int, seed: int, spread: tuple = (1.0, 0.6)) -> dict[str, np.ndarray]:
+    """ a day of the data set of the candles without scale: short and long level (n, 29, 7) with the prices
+    between 0 and 1, volume shares with sum 1 and delta shares between -volume and +volume, spread by level,
+    and the three profiles of the footprint; index, label, phase, atr and thr are no inputs """
+    rng = np.random.default_rng(seed)
+    day = {'index': np.arange(n), 'label': rng.integers(0, 3, n), 'phase': rng.integers(1, 6, n),
+           'atr': rng.exponential(5, n), 'thr': rng.random(n)}
+    for key, s in zip(('short', 'long'), spread):
+        volume = rng.exponential(1.0, (n, 29))
+        volume /= volume.sum(axis=1, keepdims=True)
+        delta = volume * rng.uniform(-s, s, (n, 29))
+        day[key] = np.concatenate([rng.random((n, 29, PRICES)), volume[..., None], delta[..., None]],
+                                  axis=2).astype(np.float32)
+    footprint = make_footprint_day(n, seed + 1)
+    day.update(profile=footprint['hour'], short_profile=footprint['short'], long_profile=footprint['long'])
+    return day
+
+
+def test_atr_free_kinds_follow_the_columns_of_scaled_sequence():
+    assert SCALED_SEQUENCE_COLUMNS == ['open', 'high', 'low', 'close', 'average', 'volume', 'delta']
+    assert ATR_FREE_KINDS['short'] == ATR_FREE_KINDS['long'] == [PRICE] * PRICES + [SHARE, SHARE]
+    assert all(ATR_FREE_KINDS[key] == [SHARE, SHARE] for key in ['profile', 'short_profile', 'long_profile'])
+
+
+def test_atr_free_inputs_in_the_order_of_the_network():
+    """ the two levels and the three profiles, no spans; index, label, phase, atr and thr are no inputs """
+    day = make_atr_free_day(3, 50)
+    x = atr_free_inputs(day)
+    assert list(x) == ATR_FREE == ['short', 'long', 'profile', 'short_profile', 'long_profile']
+    assert all(x[key] is day[key] for key in x)
+
+
+def test_atr_free_normalizer_keeps_the_prices():
+    day = make_atr_free_day(50, 51)
+    out = AtrFreeNormalizer().fit([day]).transform(day)
+    for key in ('short', 'long'):
+        assert np.array_equal(out[key][..., :PRICES], day[key][..., :PRICES])
+
+
+def test_atr_free_normalizer_only_shifts_and_scales_the_shares():
+    """ no log: (share - mean) / std, with the mean and std of each input over all examples, candles and bins """
+    days = [make_atr_free_day(200, 52), make_atr_free_day(100, 53)]
+    norm = AtrFreeNormalizer().fit(days)
+    out = [norm.transform(day) for day in days]
+    for key in ATR_FREE:
+        shares = slice(PRICES, None) if key in ('short', 'long') else slice(None)
+        x = np.concatenate([day[key][..., shares].reshape(-1, 2) for day in days]).astype(float)
+        y = np.concatenate([o[key][..., shares].reshape(-1, 2) for o in out]).astype(float)
+        assert y == pytest.approx((x - x.mean(axis=0)) / x.std(axis=0), abs=1e-4)
+        assert out[0][key].shape == days[0][key].shape and out[0][key].dtype == np.float32
+
+
+def test_atr_free_normalizer_statistics_per_level():
+    """ the delta shares of the long level spread less than those of the short level: each level has its own std """
+    norm = AtrFreeNormalizer().fit([make_atr_free_day(200, 54, spread=(1.0, 0.3))])
+    assert norm.std['long'][-1] < norm.std['short'][-1]
+
+
+def test_atr_free_normalizer_needs_a_day_of_its_data_set():
+    """ the footprint data set calls the hour profile hour; the levels of run 4 have 12 and 6 columns """
+    with pytest.raises(KeyError):
+        AtrFreeNormalizer().fit([make_footprint_day(10, 55)])
+    with pytest.raises(ValueError):
+        AtrFreeNormalizer().fit([with_level_profiles(make_day(10, 56), 57)])
+
+
+def test_a_saved_atr_free_normalizer_loads_and_transforms_the_same():
+    day = make_atr_free_day(30, 58)
+    norm = AtrFreeNormalizer().fit([day])
+    loaded = pickle.loads(pickle.dumps(norm))
+    assert isinstance(loaded, AtrFreeNormalizer) and set(vars(loaded)) == {'mean', 'std'}
+    expected, got = norm.transform(day), loaded.transform(day)
+    assert all(np.array_equal(got[key], expected[key]) for key in ATR_FREE)

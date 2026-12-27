@@ -10,11 +10,12 @@
 #      so that nothing of the test days leaks into the training. Prices are not z-scored.
 #
 # The data set of the footprint without scale (N043) has its own inputs: FootprintNormalizer.
+# So has the data set of the candles without scale (analysis/atr_free_dataset.py): AtrFreeNormalizer.
 #
 
 import numpy as np
 
-from .pyramid import SEQUENCE_COLUMNS, ORDER_COLUMNS
+from .pyramid import SEQUENCE_COLUMNS, ORDER_COLUMNS, SCALED_SEQUENCE_COLUMNS
 
 PRICE, LOG, SIGNED, SHARE = 'price', 'log', 'signed', 'share'
 
@@ -125,3 +126,29 @@ class FootprintNormalizer(Normalizer):
 
     kinds = FOOTPRINT_KINDS
     inputs = staticmethod(footprint_inputs)
+
+
+ATR_FREE = ['short', 'long', 'profile', *LEVEL_PROFILES]     # in the order of PyramidTCN.forward(), it has no scalars
+SCALED_KIND = {**{c: PRICE for c in ['open', 'high', 'low', 'close', 'average']}, 'volume': SHARE, 'delta': SHARE}
+ATR_FREE_KINDS = {
+    'short': [SCALED_KIND[c] for c in SCALED_SEQUENCE_COLUMNS],     # the columns of scaled_sequence()
+    'long':  [SCALED_KIND[c] for c in SCALED_SEQUENCE_COLUMNS],
+    **{key: [SHARE, SHARE] for key in ['profile', *LEVEL_PROFILES]},  # the three profiles of the footprint
+}
+
+
+def atr_free_inputs(day: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """ the inputs of the PyramidTCN from a day of the data set of the candles without scale:
+    the two levels and the three profiles, no spans (the network gets no scalars) """
+    return {key: day[key] for key in ATR_FREE}
+
+
+class AtrFreeNormalizer(Normalizer):
+    """ the candles without scale: the prices stay as they are (already 0..1 in the window),
+    the shares of volume and delta are not compressed, only z-scored, the profiles as in the FootprintNormalizer
+
+    Each input has its own statistics.
+    """
+
+    kinds = ATR_FREE_KINDS
+    inputs = staticmethod(atr_free_inputs)
