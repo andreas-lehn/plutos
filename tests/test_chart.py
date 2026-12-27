@@ -32,7 +32,7 @@ def test_candle(some_samples):
     s0 = s0.volumes
     assert candle.open == s0.average
     assert candle.high == s0.high
-    assert candle.average == 101
+    assert candle.average == (99 + 2 * 100 + 3 * 101 + 102) / 7     # 100.57: exact, between two ticks
     assert candle.low  == s0.low
     assert candle.close == s0.average
     assert candle.volumes[101] == 3
@@ -41,7 +41,7 @@ def test_candle(some_samples):
     assert candle.range == s0.high - s0.low
 
     candle.append(some_samples[1])
-    assert candle.close == 101
+    assert candle.close == (2 * 100 + 3 * 101 + 2 * 102 + 103) / 8     # 101.25: average of the latest sample
     assert candle.low  == 99
     assert candle.high == 103
     assert candle.volume == 15
@@ -52,10 +52,10 @@ def test_candle(some_samples):
 
     candle.append(some_samples[2])
     candle.append(some_samples[3])
-    assert candle.open == 101
+    assert candle.open == (99 + 2 * 100 + 3 * 101 + 102) / 7       # average of the first sample
     assert candle.low  == 99
     assert candle.high == 104
-    assert candle.close == 101
+    assert candle.close == (4 * 99 + 3 * 100 + 2 * 101 + 102 + 103 + 2 * 104) / 13     # 100.85: average of the latest sample
     assert candle.volumes[101] == 8
     assert candle.volumes[102] == 5
 

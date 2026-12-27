@@ -50,8 +50,12 @@ class VolumeProfile():
         return self._high
     
     @property
-    def average(self):
-        return round(self._price_x_volume / self._volume) if self.volume != 0 else 0
+    def average(self) -> float:
+        """ the volume weighted average price (VWAP) in ticks, 0 for an empty profile
+
+        Exact, not rounded: it lies between two ticks if the volume is spread over several prices.
+        """
+        return self._price_x_volume / self._volume if self.volume != 0 else 0
 
     @property
     def volume(self):
@@ -351,8 +355,8 @@ class Sample:
         return self.volumes.high
 
     @property
-    def average(self) -> int:
-        return self.volumes.average 
+    def average(self) -> float:
+        return self.volumes.average
 
     @property
     def volume(self) -> int:
