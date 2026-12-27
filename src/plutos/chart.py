@@ -29,21 +29,21 @@ class Candle:
         self._sample_index: int = None # index of the latest sample in its session
         self._volumes: VolumeProfile = VolumeProfile()
         self._orders: OrderFlow = OrderFlow()   # order flow of the aggressor orders of the samples
-        self._open: int = None
+        self._open: float = None
         self._high: int = None
         self._size: int = size
 
         self._ema_fast: float = None # fast moving average in ticks
         self._ema_slow: float = None # slow moving average in ticks
 
-        self._pivot_low: int = None             # pivot low in ticks
+        self._pivot_low: float = None           # pivot low in ticks
         self._pivot_low_index: int = None       # index of pivot low candle
-        self._last_pivot_low: int = None        # last pivot low in ticks
+        self._last_pivot_low: float = None      # last pivot low in ticks
         self._last_pivot_low_index: int = None  # index of last pivot low candle
 
-        self._pivot_high: int = None             # pivot high in ticks
+        self._pivot_high: float = None           # pivot high in ticks
         self._pivot_high_index: int = None       # index of pivot high candle
-        self._last_pivot_high: int = None        # last pivot high in ticks
+        self._last_pivot_high: float = None      # last pivot high in ticks
         self._last_pivot_high_index: int = None  # index of last pivot low in candles
 
         # swings are like pivots, but based on low/high instead of average of the candles
@@ -74,7 +74,7 @@ class Candle:
         return self._ema_slow if self._ema_slow else self.average
     
     @property
-    def pivot_low(self) -> int:
+    def pivot_low(self) -> float:
         return self._pivot_low if self._pivot_low else self.low
 
     @property
@@ -87,13 +87,13 @@ class Candle:
         dt = self._pivot_low_index - self._last_pivot_low_index
         return (self._pivot_low - self._last_pivot_low) / dt if dt != 0 else 0.0
 
-    def set_pivot_low(self, low: int, age: int):
+    def set_pivot_low(self, low: float, age: int):
         """ set a new pivot low """
         self._last_pivot_low, self._last_pivot_low_index = self._pivot_low, self._pivot_low_index
         self._pivot_low, self._pivot_low_index = low, self._index - age
 
     @property
-    def pivot_high(self) -> int:
+    def pivot_high(self) -> float:
         return self._pivot_high if self._pivot_high else self.high
 
     @property
@@ -106,7 +106,7 @@ class Candle:
         dt = self._pivot_high_index - self._last_pivot_high_index
         return (self._pivot_high - self._last_pivot_high) / dt if dt != 0 else 0.0
 
-    def set_pivot_high(self, low: int, age: int):
+    def set_pivot_high(self, low: float, age: int):
         self._last_pivot_high, self._last_pivot_high_index = self._pivot_high, self._pivot_high_index
         self._pivot_high, self._pivot_high_index = low, self._index - age
 
@@ -139,7 +139,7 @@ class Candle:
         return self._size
     
     @property
-    def open(self) -> int:
+    def open(self) -> float:
         return self._open
 
     @property
@@ -147,7 +147,7 @@ class Candle:
         return self._volumes.low
 
     @property
-    def average(self) -> int:
+    def average(self) -> float:
         return self._volumes.average
 
     @property
@@ -155,7 +155,7 @@ class Candle:
         return self._volumes.high
 
     @property
-    def close(self) -> int:
+    def close(self) -> float:
         return self._close
 
     @property
@@ -303,7 +303,7 @@ class RollingCandle:
         return list(self._candles)
 
     @property
-    def open(self) -> int | None:
+    def open(self) -> float | None:
         return self._candles[0].open if self._candles else None
 
     @property
@@ -315,7 +315,7 @@ class RollingCandle:
         return min(c.low for c in self._candles) if self._candles else None
 
     @property
-    def close(self) -> int | None:
+    def close(self) -> float | None:
         return self._candles[-1].close if self._candles else None
 
     @property
