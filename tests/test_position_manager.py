@@ -352,11 +352,11 @@ def test_entry_with_several_contracts(pm, sized, signal, contracts, stop_loss):
     assert (c.contracts, c.stop_loss, c.entry) == (contracts, stop_loss, True)
 
 
-@pytest.mark.parametrize('contracts, close, price', [(1, 105.2, 106), (1, 105, 105), (-1, 105.8, 105), (-1, 105, 105)])
-def test_entry_price_rounds_against_the_position(contracts, close, price):
-    """ a buy pays the next whole tick above the close, a sell gets the next whole tick below """
-    entry = PositionManager.entry_price(contracts, candle(close=close))
-    assert entry == price and isinstance(entry, int)
+@pytest.mark.parametrize('contracts, price, entry', [(1, 105.2, 106), (1, 105, 105), (-1, 105.8, 105), (-1, 105, 105)])
+def test_entry_price_rounds_against_the_position(contracts, price, entry):
+    """ a buy pays the next whole tick above the price, a sell gets the next whole tick below """
+    assert PositionManager.entry_price(contracts, price) == entry
+    assert isinstance(PositionManager.entry_price(contracts, price), int)
 
 
 @pytest.mark.parametrize('signal, close, contracts, stop_loss', [(1, 98.5, 8, 85), (-1, 111.5, -8, 125)])
