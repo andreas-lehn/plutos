@@ -104,19 +104,20 @@ class PositionManager:
         if (stop_long is None) == (stop_short is None):
             return
         side, stop_loss = (1, stop_long) if stop_long is not None else (-1, stop_short)
-        contracts = side * PositionManager.position_size(abs(PositionManager.entry_price(side, candle) - stop_loss))
+        contracts = side * PositionManager.position_size(abs(PositionManager.entry_price(side, candle.close) - stop_loss))
         if contracts:
             self.enter(contracts, stop_loss, candle.atr)
 
     @staticmethod
-    def entry_price(contracts: int, candle: Candle) -> int:
-        """ the price of an entry at the close of candle, rounded against the position to a whole tick:
+    def entry_price(contracts: int, price: float) -> int:
+        """ the price of an entry at price, rounded against the position to a whole tick:
         up for a buy (long), down for a sell (short)
 
-        The close is the average of the latest trades and need not lie on the tick grid.
-        Rounding against the position makes the risk at most one tick bigger, never smaller.
+        Prices of a candle are averages of trades and need not lie on the tick grid.
+        Rounding against the position makes the risk of a trade at most one tick bigger
+        and its result at most one tick smaller, never the other way round.
         """
-        return math.ceil(candle.close) if contracts > 0 else math.floor(candle.close)
+        return math.ceil(price) if contracts > 0 else math.floor(price)
 
     @staticmethod
     def position_size(risk: int) -> int:
@@ -147,7 +148,7 @@ class PositionManager:
         if age > config.MAX_SWING_AGE or distance < config.MIN_SWING_DISTANCE_ATR * candle.atr:
             return None
         stop_loss = PositionManager.initial_stop_loss(contracts, candle, chart)
-        entry = PositionManager.entry_price(contracts, candle)
+        entry = PositionManager.entry_price(contracts, candle.close)
         risk = entry - stop_loss if contracts > 0 else stop_loss - entry
         if not 0 < risk <= config.MAX_RISK_ATR * candle.atr:
             return None
