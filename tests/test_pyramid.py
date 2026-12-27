@@ -50,6 +50,14 @@ def test_profile_bins_default_to_45_bins_of_9_ticks():
     assert (bins[0, 0], bins[-1, 0], bins[:, 0].sum()) == (1, 2, 3)
 
 
+@pytest.mark.parametrize("center, tick", [(1000.4, 1000), (1000.6, 1001), (1000.5, 1000), (1001.5, 1002)])
+def test_profile_bins_round_a_center_between_two_ticks_to_the_nearest_tick(center, tick):
+    """ the bins lie on the tick grid; exactly between two ticks the center goes to the even one """
+    profile = make_profile([(price, price - 990, 1) for price in range(993, 1009)])
+    np.testing.assert_array_equal(profile_bins(profile, center=center, n=5, width=3),
+                                  profile_bins(profile, center=tick, n=5, width=3))
+
+
 @pytest.mark.parametrize("n, width", [(4, 3), (5, 2), (0, 3), (5, 0)])
 def test_profile_bins_need_an_odd_number_of_bins_and_ticks(n, width):
     """ odd, so that the center bin is centered on the center price """
@@ -102,6 +110,14 @@ def test_scaled_profile_bins_of_a_single_price():
     bins = scaled_profile_bins(make_profile([(1000, 4, 2)]), center=1000, n=3)
     np.testing.assert_allclose(bins[:, 0], [1 / 6, 2 / 3, 1 / 6])
     np.testing.assert_allclose(bins[:, 1], [1 / 12, 1 / 3, 1 / 12])
+
+
+def test_scaled_profile_bins_of_a_center_between_two_ticks():
+    """ span 2 (1000-1001), center 1000.5: the bins reach from 998.5 to 1002.5, 0.8 ticks each;
+        the profile lies symmetric to the center, so do the bins """
+    bins = scaled_profile_bins(make_profile([(1000, 1, 1), (1001, 1, -1)]), center=1000.5, n=5)
+    np.testing.assert_allclose(bins[:, 0], [0, 0.3, 0.4, 0.3, 0], atol=1e-12)     # volume
+    np.testing.assert_allclose(bins[:, 1], [0, 0.3, 0, -0.3, 0], atol=1e-12)      # delta
 
 
 def test_scaled_profile_bins_leave_the_profile_unchanged():

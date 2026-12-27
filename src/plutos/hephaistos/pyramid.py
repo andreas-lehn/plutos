@@ -26,19 +26,21 @@ PROFILE_BINS  = 45  # number of price bins of the volume profile, odd: the middl
 PROFILE_WIDTH = 9   # ticks per price bin, odd: the middle bin is centered on the close
 
 
-def profile_bins(profile: VolumeProfile, center: int, n: int = PROFILE_BINS, width: int = PROFILE_WIDTH) -> np.ndarray:
+def profile_bins(profile: VolumeProfile, center: float, n: int = PROFILE_BINS, width: int = PROFILE_WIDTH) -> np.ndarray:
     """ volume and delta of the profile in n bins of width ticks, the middle bin centered on the center price
 
+    The bins lie on the tick grid: a center between two ticks is rounded to the nearest tick
+    (round(): exactly between two ticks to the even one).
     Returns an array of shape (n, 2): column 0 volume, column 1 delta, row 0 the lowest prices.
-    Bin i holds the prices center + (i - n // 2) * width - width // 2 .. center + (i - n // 2) * width + width // 2.
-    Prices outside of all bins are ignored. The profile stays unchanged.
+    Bin i holds the prices c + (i - n // 2) * width - width // 2 .. c + (i - n // 2) * width + width // 2,
+    c = round(center). Prices outside of all bins are ignored. The profile stays unchanged.
     """
     if n <= 0 or n % 2 == 0 or width <= 0 or width % 2 == 0:
         raise ValueError(f"profile_bins(): 'n' ({n}) and 'width' ({width}) must be odd and greater than zero")
     bins = np.zeros((n, 2), dtype=np.int64)
     if profile.volume == 0:
         return bins
-    first = center - (n // 2) * width - width // 2     # lowest price of the lowest bin
+    first = round(center) - (n // 2) * width - width // 2     # lowest price of the lowest bin
     for price in range(max(profile.low, first), min(profile.high, first + n * width - 1) + 1):
         i = (price - first) // width
         bins[i, 0] += profile[price]
@@ -46,7 +48,7 @@ def profile_bins(profile: VolumeProfile, center: int, n: int = PROFILE_BINS, wid
     return bins
 
 
-def scaled_profile_bins(profile: VolumeProfile, center: int, n: int) -> np.ndarray:
+def scaled_profile_bins(profile: VolumeProfile, center: float, n: int) -> np.ndarray:
     """ the profile without scale: volume and delta in n bins relative to the span of the profile,
     so that the footprint does not carry the ATR (N043)
 
