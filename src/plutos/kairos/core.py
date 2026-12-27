@@ -2,6 +2,8 @@
 # Kairos is the position manager of Plutos: it uses the favourable moment signalled to it
 #
 
+import math
+
 from ..chart import Candle, Chart
 
 from . import config
@@ -102,9 +104,19 @@ class PositionManager:
         if (stop_long is None) == (stop_short is None):
             return
         side, stop_loss = (1, stop_long) if stop_long is not None else (-1, stop_short)
-        contracts = side * PositionManager.position_size(abs(candle.close - stop_loss))
+        contracts = side * PositionManager.position_size(abs(PositionManager.entry_price(side, candle) - stop_loss))
         if contracts:
             self.enter(contracts, stop_loss, candle.atr)
+
+    @staticmethod
+    def entry_price(contracts: int, candle: Candle) -> int:
+        """ the price of an entry at the close of candle, rounded against the position to a whole tick:
+        up for a buy (long), down for a sell (short)
+
+        The close is the average of the latest trades and need not lie on the tick grid.
+        Rounding against the position makes the risk at most one tick bigger, never smaller.
+        """
+        return math.ceil(candle.close) if contracts > 0 else math.floor(candle.close)
 
     @staticmethod
     def position_size(risk: int) -> int:
@@ -124,8 +136,9 @@ class PositionManager:
           - the swing is young (MAX_SWING_AGE): the trend has just started, we want to join it early,
           - the close is already MIN_SWING_DISTANCE_ATR times the ATR away from the swing:
             we join a trend continuation, not a trend start,
-          - the risk to the initial stop loss (see initial_stop_loss) is positive and at most
-            MAX_RISK_ATR times the ATR: beyond, the trend has mostly run.
+          - the risk from the entry price (see entry_price) to the initial stop loss (see initial_stop_loss)
+            is positive and at most MAX_RISK_ATR times the ATR: beyond, the trend has mostly run.
+        The distance to the swing describes the market and uses the close itself, the risk describes the trade.
         """
         if contracts > 0:
             age, distance = candle.swing_low_age, candle.close - candle.swing_low
@@ -134,7 +147,8 @@ class PositionManager:
         if age > config.MAX_SWING_AGE or distance < config.MIN_SWING_DISTANCE_ATR * candle.atr:
             return None
         stop_loss = PositionManager.initial_stop_loss(contracts, candle, chart)
-        risk = candle.close - stop_loss if contracts > 0 else stop_loss - candle.close
+        entry = PositionManager.entry_price(contracts, candle)
+        risk = entry - stop_loss if contracts > 0 else stop_loss - entry
         if not 0 < risk <= config.MAX_RISK_ATR * candle.atr:
             return None
         return stop_loss

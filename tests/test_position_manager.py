@@ -352,6 +352,21 @@ def test_entry_with_several_contracts(pm, sized, signal, contracts, stop_loss):
     assert (c.contracts, c.stop_loss, c.entry) == (contracts, stop_loss, True)
 
 
+@pytest.mark.parametrize('contracts, close, price', [(1, 105.2, 106), (1, 105, 105), (-1, 105.8, 105), (-1, 105, 105)])
+def test_entry_price_rounds_against_the_position(contracts, close, price):
+    """ a buy pays the next whole tick above the close, a sell gets the next whole tick below """
+    entry = PositionManager.entry_price(contracts, candle(close=close))
+    assert entry == price and isinstance(entry, int)
+
+
+@pytest.mark.parametrize('signal, close, contracts, stop_loss', [(1, 98.5, 8, 85), (-1, 111.5, -8, 125)])
+def test_entry_sizes_the_position_with_the_rounded_price(pm, sized, signal, close, contracts, stop_loss):
+    """ a close between two ticks: the risk is 14 instead of 13.5 ticks, 8 instead of 9 contracts """
+    c = feed(pm, candle(signal=signal, low=close - 2, high=close + 2, close=close, swing_low=85, swing_high=125))
+    assert (c.contracts, c.stop_loss, c.entry) == (contracts, stop_loss, True)
+    assert isinstance(c.contracts, int)
+
+
 def test_no_entry_if_one_contract_loses_more_than_max_loss(pm, sized):
     c = feed(pm, candle(signal=1, low=250, high=260, close=252, swing_low=95, atr=100))   # risk 157
     assert (c.contracts, c.stop_loss, c.entry) == (0, None, False)
