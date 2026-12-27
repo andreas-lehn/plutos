@@ -125,6 +125,30 @@ def sequence(chart: RollingChart, orders: bool = False) -> tuple[np.ndarray, int
     return np.array(rows, dtype=float), span
 
 
+SCALED_SEQUENCE_COLUMNS = ['open', 'high', 'low', 'close', 'average', 'volume', 'delta']
+
+
+def scaled_sequence(chart: RollingChart) -> np.ndarray:
+    """ the rolling candles of a full chart without scale as rows, oldest first,
+    so that the candles do not carry the ATR, like the footprint (N044)
+
+    Columns: SCALED_SEQUENCE_COLUMNS. Open, high, low and close are the same as in sequence(),
+    the average is scaled to the window the same way (see window_scale):
+    the exact volume weighted average price of all trades of a rolling candle.
+    Volume and delta are shares of the volume of the window, the volumes add up to 1:
+    a quiet and a lively market with the same pattern give the same rows.
+    Left out are the span of the window and the order flow: they carry the scale of the market.
+    Every candle holds trades, so the window always has a volume.
+    """
+    if not chart.is_full:
+        raise ValueError("scaled_sequence(): the rolling chart is not full yet")
+    rolling = chart.candles
+    scale, _ = window_scale(rolling)
+    volume = sum(r.volume for r in rolling)
+    return np.array([[scale(r.open), scale(r.high), scale(r.low), scale(r.close), scale(r.average),
+                      r.volume / volume, r.delta / volume] for r in rolling], dtype=float)
+
+
 @dataclass
 class PyramidInput:
     """ the input of the pattern recognition for the decision after candle index """

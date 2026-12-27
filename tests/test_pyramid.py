@@ -7,8 +7,8 @@ from plutos.sample import VolumeProfile
 from plutos.chart import Candle, Chart, RollingChart
 from plutos import marketdata
 from types import SimpleNamespace
-from plutos.hephaistos.pyramid import profile_bins, scaled_profile_bins, window_scale, sequence
-from plutos.hephaistos.pyramid import SEQUENCE_COLUMNS, ORDER_COLUMNS, Pyramid
+from plutos.hephaistos.pyramid import profile_bins, scaled_profile_bins, window_scale, sequence, scaled_sequence
+from plutos.hephaistos.pyramid import SEQUENCE_COLUMNS, ORDER_COLUMNS, SCALED_SEQUENCE_COLUMNS, Pyramid
 from plutos.hephaistos.pyramid import shape, forward_labels, LABELS, NO_LABEL
 from plutos.hephaistos.pyramid import dataset_path, write_day, load_day
 
@@ -227,6 +227,44 @@ def test_sequence_needs_a_full_rolling_chart():
     chart.push(make_candle(0, [(100, 1, 0)]))
     with pytest.raises(ValueError):
         sequence(chart)
+
+
+SEQUENCE_TRADES = [[(100, 1, 1), (104, 2, -2)],      # the candles of test_sequence_scales_the_prices_to_the_span_of_the_window
+                   [(102, 3, 3), (96, 4, 0)],
+                   [(98, 5, -5), (112, 6, 6)]]
+
+
+def test_scaled_sequence_scales_the_prices_to_the_window_and_the_volumes_to_shares():
+    """ lowest low 96, highest high 112: a span of 16 ticks; a volume of 3 + 7 + 11 = 21 contracts """
+    seq = scaled_sequence(rolling_chart(1, [make_candle(i, trades) for i, trades in enumerate(SEQUENCE_TRADES)]))
+    assert SCALED_SEQUENCE_COLUMNS == ['open', 'high', 'low', 'close', 'average', 'volume', 'delta']
+    assert seq.tolist() == [[4/16, 8/16, 4/16, 8/16, (308/3 - 96) / 16, 3/21, -1/21],       # average 102.67
+                            [6/16, 6/16, 0, 0, (690/7 - 96) / 16, 7/21, 3/21],              # average 98.57
+                            [2/16, 1, 2/16, 1, (1162/11 - 96) / 16, 11/21, 1/21]]           # average 105.64
+
+
+def test_scaled_sequence_of_longer_rolling_candles():
+    """ average, volume and delta of a rolling candle come from all trades of its candles:
+    the average of the first rolling candle is (100 + 2 * 101) / 3, not the average of its last candle (101) """
+    candles = [make_candle(i, [(100 + i, 1 + i, 1)]) for i in range(4)]
+    seq = scaled_sequence(rolling_chart(2, candles))
+    assert seq.tolist() == [[0, 1/3, 0, 1/3, (302/3 - 100) / 3, 3/10, 2/10],
+                            [2/3, 1, 2/3, 1, (718/7 - 100) / 3, 7/10, 2/10]]
+
+
+def test_scaled_sequence_looks_the_same_on_every_scale():
+    """ the same candles 1000 ticks higher, with four times the price moves and ten times the volume """
+    small = [make_candle(i, trades) for i, trades in enumerate(SEQUENCE_TRADES)]
+    large = [make_candle(i, [(4 * price + 1000, 10 * volume, 10 * delta) for price, volume, delta in trades])
+             for i, trades in enumerate(SEQUENCE_TRADES)]
+    np.testing.assert_allclose(scaled_sequence(rolling_chart(1, large)), scaled_sequence(rolling_chart(1, small)))
+
+
+def test_scaled_sequence_needs_a_full_rolling_chart():
+    chart = RollingChart(1, 3)
+    chart.push(make_candle(0, [(100, 1, 0)]))
+    with pytest.raises(ValueError):
+        scaled_sequence(chart)
 
 
 @pytest.fixture
