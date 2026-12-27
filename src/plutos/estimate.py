@@ -12,6 +12,7 @@ from pathlib import Path
 from . import marketdata
 from .sim import STATISTICS_HEADER, statistics_row
 from .kairos.config import FEE
+from .kairos.core import PositionManager
 
 
 def estimate_trades(chart: pd.DataFrame) -> pd.DataFrame:
@@ -21,7 +22,8 @@ def estimate_trades(chart: pd.DataFrame) -> pd.DataFrame:
     'contracts', 'stop_loss', 'entry', 'exit' and the candle columns 'index', 'open'.
 
     Assumptions:
-     * entry at candle n: the order is executed at the open of candle n+1
+     * entry at candle n: the order is executed at the open of candle n+1,
+       rounded against the position to a whole tick (see PositionManager.entry_price)
      * stopped out at candle n: the position is closed at the stop loss valid during candle n
        (the stop loss of candle n-1)
      * a position still open at the end of the chart is not counted
@@ -42,8 +44,9 @@ def estimate_trades(chart: pd.DataFrame) -> pd.DataFrame:
         if candle['entry']:
             if n + 1 >= len(rows):
                 break
-            next_candle = rows[n + 1]
-            open_trade = dict(open_time=next_candle['index'], open_price=int(next_candle['open']), size=int(candle['contracts']))
+            next_candle, size = rows[n + 1], int(candle['contracts'])
+            open_price = PositionManager.entry_price(size, next_candle['open'])
+            open_trade = dict(open_time=next_candle['index'], open_price=open_price, size=size)
 
     return pd.DataFrame(trades, columns=['open_time', 'open_price', 'close_time', 'close_price', 'size', 'exit_reason'])
 
