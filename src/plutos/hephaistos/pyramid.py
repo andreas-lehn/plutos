@@ -5,6 +5,7 @@
 # Only measured values, no hand-crafted features.
 #
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from ..sample import VolumeProfile, OrderFlow
-from ..chart import Chart, RollingChart
+from ..chart import Chart, RollingCandle, RollingChart
 from .. import marketdata
 from ..kairos import config as kairos_config
 from . import config
@@ -84,11 +85,24 @@ SEQUENCE_COLUMNS = ['open', 'high', 'low', 'close', 'volume', 'delta']
 ORDER_COLUMNS    = ['orders_buy', 'orders_sell', 'max_order_buy', 'max_order_sell', 'spread_mean', 'spread_max']
 
 
+def window_scale(rolling: list[RollingCandle]) -> tuple[Callable[[float], float], int]:
+    """ the scale of the window of the rolling candles and the span of the window in ticks
+
+    The scale is a function of a price: 0 at the lowest low of the window, 1 at its highest high,
+    linear in between (0.5 for every price if the window has no span), so that a pattern looks the same
+    on every time scale. It takes prices between two ticks as well, like the averages of the candles.
+    """
+    low, high = min(r.low for r in rolling), max(r.high for r in rolling)
+    span = high - low
+    scale = (lambda p: (p - low) / span) if span else (lambda p: 0.5)
+    return scale, span
+
+
 def sequence(chart: RollingChart, orders: bool = False) -> tuple[np.ndarray, int]:
     """ the rolling candles of a full chart as rows, oldest first, and the span of the window in ticks
 
     Columns: SEQUENCE_COLUMNS, with orders=True followed by ORDER_COLUMNS.
-    Open, high, low and close are scaled to the window: 0 = its lowest low, 1 = its highest high
+    Open, high, low and close are scaled to the window (see window_scale): 0 = its lowest low, 1 = its highest high
     (all 0.5 if the window has no span), so that a pattern looks the same on every time scale.
     Volume, delta and the order flow stay unscaled: they are normalized when training.
     The order flow of a rolling candle is the sum of the order flows of its candles;
@@ -97,9 +111,7 @@ def sequence(chart: RollingChart, orders: bool = False) -> tuple[np.ndarray, int
     if not chart.is_full:
         raise ValueError("sequence(): the rolling chart is not full yet")
     rolling = chart.candles
-    low, high = min(r.low for r in rolling), max(r.high for r in rolling)
-    span = high - low
-    scale = (lambda p: (p - low) / span) if span else (lambda p: 0.5)
+    scale, span = window_scale(rolling)
     rows = []
     for r in rolling:
         row = [scale(r.open), scale(r.high), scale(r.low), scale(r.close), r.volume, r.delta]

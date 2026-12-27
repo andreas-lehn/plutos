@@ -7,7 +7,8 @@ from plutos.sample import VolumeProfile
 from plutos.chart import Candle, Chart, RollingChart
 from plutos import marketdata
 from types import SimpleNamespace
-from plutos.hephaistos.pyramid import profile_bins, scaled_profile_bins, sequence, SEQUENCE_COLUMNS, ORDER_COLUMNS, Pyramid
+from plutos.hephaistos.pyramid import profile_bins, scaled_profile_bins, window_scale, sequence
+from plutos.hephaistos.pyramid import SEQUENCE_COLUMNS, ORDER_COLUMNS, Pyramid
 from plutos.hephaistos.pyramid import shape, forward_labels, LABELS, NO_LABEL
 from plutos.hephaistos.pyramid import dataset_path, write_day, load_day
 
@@ -161,6 +162,17 @@ def rolling_chart(n: int, candles: list[Candle]) -> RollingChart:
     for candle in candles:
         chart.push(candle)
     return chart
+
+
+def test_window_scale_maps_the_window_from_its_lowest_low_to_its_highest_high():
+    """ lowest low 96, highest high 112: a span of 16 ticks """
+    candles = [make_candle(0, [(100, 1, 1), (104, 2, -2)]),
+               make_candle(1, [(102, 3, 3), (96, 4, 0)]),
+               make_candle(2, [(98, 5, -5), (112, 6, 6)])]
+    scale, span = window_scale(rolling_chart(1, candles).candles)
+    assert span == 16
+    assert [scale(96), scale(104), scale(112)] == [0, 0.5, 1]
+    assert scale(100.5) == 4.5 / 16      # a price between two ticks, like an average
 
 
 def test_sequence_scales_the_prices_to_the_span_of_the_window():
