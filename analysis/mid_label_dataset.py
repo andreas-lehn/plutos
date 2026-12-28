@@ -2,6 +2,11 @@
 
     Examples: the first candle of each slot of --slot seconds in the Kairos windows 18:00 - 08:20 and 10:00 - 14:45
     Chicago, once the window of the last hour is full (the data sets of the inputs start there).
+    Left out are candles whose index two candles have: cme.sample_index rounds the time stamp of a sample (that of
+    its last trade) to microseconds. If the last trade of the last but one second of a candle lies in its last half
+    microsecond, the sample gets the index of the last second, the chart finishes the candle on it, and the sample of
+    the last second starts a second candle with the same index (2026-02-03, candle 5582 of 12 s). The data sets of the
+    inputs take every candle of a wanted index and would find it twice.
     Label: the mid price is (bid + ask) / 2 of the TBBO quote, the book right before a trade, in ticks.
     From the mid of the first valid quote of the next candle (when our order arrives at the earliest), which threshold
     + or - max(k * atr, 4 ticks) does the mid of the last valid quote of the next 15 candles touch first?
@@ -89,7 +94,11 @@ def build_day(args) -> tuple[str, int, float]:
     slots = seconds // slot
     first_in_slot = np.r_[True, slots[1:] != slots[:-1]]
     hour_full = np.arange(1, len(index) + 1) >= HOUR // size     # candles finished, the decision candle included
-    p = np.nonzero(in_window & first_in_slot & hour_full)[0]
+    values, counts = np.unique(index, return_counts=True)
+    unique = np.isin(index, values[counts == 1])
+    candidates = in_window & first_in_slot & hour_full
+    duplicates = int((candidates & ~unique).sum())
+    p = np.nonzero(candidates & unique)[0]
     p = p[p + N < len(index)]
     D = last_mid[p[:, None] + np.arange(1, N + 1)] - first_mid[p + 1][:, None]
     valid = ~(np.isnan(D).any(axis=1) | np.isnan(atr[p]))
@@ -99,7 +108,7 @@ def build_day(args) -> tuple[str, int, float]:
     thr = np.maximum(np.array(k)[phase - 1] * atr[p], MIN_TICKS)
     np.savez_compressed(out_dir / f'{stem(days_file)}_labels.npz', index=index[p], label=first_touch(D, thr),
                         phase=phase.astype(np.int64), atr=atr[p], thr=thr)
-    return stem(days_file).split('_')[1], len(p), time.time() - start
+    return stem(days_file).split('_')[1], len(p), duplicates, time.time() - start
 
 
 if __name__ == '__main__':
@@ -122,5 +131,6 @@ if __name__ == '__main__':
             if not (a.out_dir / f'{stem(f)}_labels.npz').exists()]
     print(f'{len(files)} days, {len(todo)} to build, size {a.size} s, slot {a.slot} s, k {a.k}', flush=True)
     with Pool(8) as pool:
-        for day, n, seconds in pool.imap_unordered(build_day, todo):
-            print(f'{day}: {n} examples, {seconds:.0f} s', flush=True)
+        for day, n, duplicates, seconds in pool.imap_unordered(build_day, todo):
+            print(f'{day}: {n} examples, {duplicates} left out at a candle index of two candles, {seconds:.0f} s',
+                  flush=True)
