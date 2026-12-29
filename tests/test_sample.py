@@ -44,7 +44,7 @@ def test_VolumeProfile():
     sample[30714] = 3
     assert sample.low == 30712
     assert sample.high == 30714
-    assert sample.average == 30713
+    assert sample.average == (2 * 30712 + 3 * 30714) / 5      # 30713.2: exact, between two ticks
     assert sample.volume == 5
     assert sample[30712] == 2
     assert sample[30713] == 0
@@ -53,7 +53,7 @@ def test_VolumeProfile():
     sample[30713] = 5
     assert sample.low == 30712
     assert sample.high == 30714
-    assert sample.average == 30713
+    assert sample.average == (2 * 30712 + 5 * 30713 + 3 * 30714) / 10     # 30713.1
     assert sample.volume == 10
     assert sample[30713] == 5
 

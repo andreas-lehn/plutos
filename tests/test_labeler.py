@@ -65,6 +65,28 @@ def test_short_stopped_out():
     assert (candles[0].pre_long, candles[0].pre_short) == (False, True)
 
 
+def test_long_between_two_ticks():
+    """ close and open between two ticks: a buy rounds up, the risk gets bigger, the result smaller """
+    candles = [candle(0, close=104.2, swing_high_age=9),   # long possible: stop 95, entry price 105
+               candle(1, open=105.4),                       # entry at 106
+               candle(2, low=90),                           # stopped out at 95
+               candle(3)]
+    trade_results(candles)
+    assert (candles[0].risk_long, candles[0].result_long) == (105 - 95, 95 - 106)
+    assert isinstance(candles[0].risk_long, int) and isinstance(candles[0].result_long, int)
+
+
+def test_short_between_two_ticks():
+    """ close and open between two ticks: a sell rounds down, the risk gets bigger, the result smaller """
+    candles = [candle(0, close=105.8, swing_low_age=9),    # short possible: stop 115, entry price 105
+               candle(1, open=104.6),                       # entry at 104
+               candle(2, high=120),                         # stopped out at 115
+               candle(3)]
+    trade_results(candles)
+    assert (candles[0].risk_short, candles[0].result_short) == (115 - 105, 104 - 115)
+    assert isinstance(candles[0].risk_short, int) and isinstance(candles[0].result_short, int)
+
+
 def test_profit_after_trailing():
     candles = [candle(0, swing_high_age=9),                                  # long, stop 95
                candle(1, open=106, low=110, high=130, close=128, swing_low=108),  # stop follows swing low 108

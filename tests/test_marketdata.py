@@ -216,6 +216,37 @@ def test_sample_builder_with_range(dbn_path):
     assert math.floor(samples[0].timestamp) == start_secound + 1
 
 
+def test_sample_index_of_a_trade_just_before_a_full_second(dbn_path):
+    """ the index of a sample is the second of its trades, also if its last trade lies just before the next second
+
+    Case of 2026-11-13: the last trade of second 9778 of the session came 561 ns before the full second.
+    As seconds in a float, the former cme.sample_index rounded it to the next second: the sample got the index 9779,
+    the next sample as well. In a chart of 12 s candles this gave two candles with the index 814.
+    """
+    ts_events = [1794534177_907567145, 1794534178_999999439, 1794534179_339723955]   # seconds 9777, 9778, 9779
+    builder = marketdata.from_file(dbn_path)
+    builder.records = [SimpleNamespace(ts_event=ts, sequence=n, price=21_000 * TICK, size=1, side='B')
+                       for n, ts in enumerate(ts_events)]   # the trades of the case instead of the test file
+    assert [sample.index for sample in builder] == [9777, 9778, 9779]
+
+
+def test_sample_index_at_start_and_end_of_session():
+    """ the whole seconds since the start of the session (17:00 Chicago), from 17:00 on the next session """
+    tz = ZoneInfo('America/Chicago')
+    start = int(datetime(2026,  9, 30, 17, tzinfo=tz).timestamp())
+    end   = int(datetime(2026, 10,  1, 17, tzinfo=tz).timestamp())
+
+    for i in range(60):
+        ts_event = (start + i) * 10**9 + i * 10**7      # i * 0.01 s after the full second
+        assert marketdata.SampleBuilder.sample_index(ts_event) == i
+
+    for i in range(60):
+        ts_event = (end - (60 - i)) * 10**9 + i * 10**7
+        assert marketdata.SampleBuilder.sample_index(ts_event) == 24 * 60 * 60 - (60 - i)
+
+    assert marketdata.SampleBuilder.sample_index(end * 10**9) == 0     # the next session has begun
+
+
 def test_make_sample():
     session_date = "2026-10-15"
     sample = marketdata.make_sample(session_date, 5, 100, [1, 2, 3])

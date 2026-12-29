@@ -286,9 +286,9 @@ def test_trading_lock_window(index, locked):
     assert PositionManager.is_trading_locked(candle(index=index)) == locked
 
 
-def test_trading_locks_of_config_for_36s_candles():
-    assert config.CANDLE_SIZE == 36
-    assert CONFIG_TRADING_LOCKS == [(0, 100), (1533, 1700), (2175, 2300)]   # 17:00-18:00, 08:20-10:00, 14:45-16:00
+def test_trading_locks_of_config_for_12s_candles():
+    assert config.CANDLE_SIZE == 12
+    assert CONFIG_TRADING_LOCKS == [(0, 300), (4600, 5100), (6525, 6900)]   # 17:00-18:00, 08:20-10:00, 14:45-16:00
 
 
 def test_several_trading_locks(monkeypatch):
@@ -350,6 +350,21 @@ def test_position_size(sized, risk, contracts):
 def test_entry_with_several_contracts(pm, sized, signal, contracts, stop_loss):
     c = feed(pm, candle(signal=signal, swing_low=85, swing_high=125))   # risk 20
     assert (c.contracts, c.stop_loss, c.entry) == (contracts, stop_loss, True)
+
+
+@pytest.mark.parametrize('contracts, price, entry', [(1, 105.2, 106), (1, 105, 105), (-1, 105.8, 105), (-1, 105, 105)])
+def test_entry_price_rounds_against_the_position(contracts, price, entry):
+    """ a buy pays the next whole tick above the price, a sell gets the next whole tick below """
+    assert PositionManager.entry_price(contracts, price) == entry
+    assert isinstance(PositionManager.entry_price(contracts, price), int)
+
+
+@pytest.mark.parametrize('signal, close, contracts, stop_loss', [(1, 98.5, 8, 85), (-1, 111.5, -8, 125)])
+def test_entry_sizes_the_position_with_the_rounded_price(pm, sized, signal, close, contracts, stop_loss):
+    """ a close between two ticks: the risk is 14 instead of 13.5 ticks, 8 instead of 9 contracts """
+    c = feed(pm, candle(signal=signal, low=close - 2, high=close + 2, close=close, swing_low=85, swing_high=125))
+    assert (c.contracts, c.stop_loss, c.entry) == (contracts, stop_loss, True)
+    assert isinstance(c.contracts, int)
 
 
 def test_no_entry_if_one_contract_loses_more_than_max_loss(pm, sized):

@@ -3,6 +3,7 @@
 #
 
 import pandas as pd
+import pytest
 
 from plutos.estimate import estimate_trades
 
@@ -35,6 +36,18 @@ def test_short_stopped_out():
     ]))
     t = trades.iloc[0]
     assert (t.open_price, t.close_price, t['size']) == (98, 105, -1)
+
+
+@pytest.mark.parametrize('contracts, stop_loss, open_price', [(1, 95, 104), (-1, 110, 103)])
+def test_entry_between_two_ticks(contracts, stop_loss, open_price):
+    """ the open is an average of trades: a buy pays the next whole tick above, a sell gets the next one below """
+    trades = estimate_trades(chart([
+        (100,   contracts, stop_loss, True,  False, False),   # entry signal
+        (103.4, contracts, stop_loss, False, False, False),   # executed at an open between two ticks
+        (104,   0,         None,      False, True,  False),   # stopped out
+    ]))
+    assert (trades.iloc[0].open_price, trades.iloc[0].close_price) == (open_price, stop_loss)
+    assert trades['open_price'].dtype == 'int64'
 
 
 def test_stopped_out_within_trading_lock_at_stop():

@@ -87,6 +87,19 @@ class SampleBuilder:
     SAMPLE_RATE = 1 * 10**9 # 1 sec in nano seconds
     """ sample rate in nano seconds """
 
+    @staticmethod
+    def sample_index(ts_event: int) -> int:
+        """ the index of the sample of a trade: the whole seconds since the start of its CME session
+
+        ts_event is the time of the trade in nanoseconds since 1970 (UTC), as Databento sends it.
+        Computed with integers only: in seconds as a float, a trade just before a full second may already
+        count as the next second (a float has a resolution of only about 240 ns there).
+        From 17:00 Chicago on, a trade belongs to the next session.
+        """
+        second = ts_event // 10**9
+        start, end = (int(t.timestamp()) for t in cme.session(datetime.fromtimestamp(second, tz=timezone.utc)))
+        return second - (end if second >= end else start)
+
     @classmethod
     def from_file(cls, path: str | Path, start_offset: int = 0, duration: int = sys.maxsize):
         """ delivers Samples form databento file
@@ -147,11 +160,11 @@ class SampleBuilder:
             if self.sample is None:
                 # this is the first sample sample of the candle
                 self.sample = Sample(rec_stamp, VolumeProfile())
+                self.sample.index = SampleBuilder.sample_index(record.ts_event)
                 self.timestamp = timestamp
 
             if timestamp > self.timestamp:
                 # sample is ready to be delivered...
-                self.sample.index = cme.sample_index(self.sample.timestamp)
                 yield self.sample
                 # wir schicken das aktuelle sample erst ab, wenn ein neuer trade da ist.
                 # damit verpassen wir einen Trade.
@@ -165,6 +178,7 @@ class SampleBuilder:
                 # Deshalb muss das hier nochmal umgebaut werden.
                 self.timestamp = timestamp
                 self.sample = Sample(rec_stamp, VolumeProfile())
+                self.sample.index = SampleBuilder.sample_index(record.ts_event)
 
             if self.order is None:
                 self.order = [key, record.side, 0, quote_spread(record)]
@@ -176,7 +190,6 @@ class SampleBuilder:
             self._close_order()
         if self.sample and self.sample.volumes.volume > 0:
             # there is a sample left...
-            self.sample.index = cme.sample_index(self.sample.timestamp)
             yield self.sample
 
         # prepare to start again

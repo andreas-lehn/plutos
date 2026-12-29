@@ -32,7 +32,7 @@ def test_candle(some_samples):
     s0 = s0.volumes
     assert candle.open == s0.average
     assert candle.high == s0.high
-    assert candle.average == 101
+    assert candle.average == (99 + 2 * 100 + 3 * 101 + 102) / 7     # 100.57: exact, between two ticks
     assert candle.low  == s0.low
     assert candle.close == s0.average
     assert candle.volumes[101] == 3
@@ -41,7 +41,7 @@ def test_candle(some_samples):
     assert candle.range == s0.high - s0.low
 
     candle.append(some_samples[1])
-    assert candle.close == 101
+    assert candle.close == (2 * 100 + 3 * 101 + 2 * 102 + 103) / 8     # 101.25: average of the latest sample
     assert candle.low  == 99
     assert candle.high == 103
     assert candle.volume == 15
@@ -52,10 +52,10 @@ def test_candle(some_samples):
 
     candle.append(some_samples[2])
     candle.append(some_samples[3])
-    assert candle.open == 101
+    assert candle.open == (99 + 2 * 100 + 3 * 101 + 102) / 7       # average of the first sample
     assert candle.low  == 99
     assert candle.high == 104
-    assert candle.close == 101
+    assert candle.close == (4 * 99 + 3 * 100 + 2 * 101 + 102 + 103 + 2 * 104) / 13     # 100.85: average of the latest sample
     assert candle.volumes[101] == 8
     assert candle.volumes[102] == 5
 
@@ -211,6 +211,15 @@ def test_rolling_candle_properties_come_from_its_candles():
     assert (rolling.volume, rolling.delta) == (33, 5)
 
 
+def test_rolling_candle_average_is_the_vwap_of_all_trades_of_its_candles():
+    """ volume weighted over all trades, not the mean of the candle averages (here 102 and 98.25: 100.125) """
+    rolling = RollingCandle(2)
+    rolling.push(make_candle(0, [(90, 9, 0)]))                  # dropped by the push of the 3rd candle
+    rolling.push(make_candle(1, [(100, 1, 1), (103, 2, 0)]))
+    rolling.push(make_candle(2, [(98, 3, 3), (99, 1, -1)]))
+    assert rolling.average == (100 + 2 * 103 + 3 * 98 + 99) / 7    # 99.86: exact, between two ticks
+
+
 def profile(volumes: VolumeProfile) -> list[tuple[int, int, int]]:
     """ (price, volume, delta) for every price of a volume profile, to compare profiles """
     if volumes.volume == 0:
@@ -242,6 +251,7 @@ def test_rolling_candle_volumes_are_the_profile_of_its_candles():
 def test_rolling_candle_without_candles_has_no_prices():
     rolling = RollingCandle(3)
     assert (rolling.open, rolling.high, rolling.low, rolling.close, rolling.volume, rolling.delta) == (None, None, None, None, 0, 0)
+    assert rolling.average is None
 
 
 def test_rolling_candle_needs_at_least_one_candle():
@@ -455,7 +465,9 @@ def test_rolling_chart_with_n_1_is_a_chart_of_the_latest_finished_candles(dbn_pa
         chart.append(sample)
     assert [r.candles for r in rolling.candles] == [[c] for c in finished[-5:]]
     for r, c in zip(rolling.candles, finished[-5:]):
-        assert (r.open, r.high, r.low, r.close, r.volume, r.delta) == (c.open, c.high, c.low, c.close, c.volume, c.delta)
+        assert (r.open, r.high, r.low, r.average, r.close, r.volume, r.delta) == \
+               (c.open, c.high, c.low, c.average, c.close, c.volume, c.delta)
+    assert any(c.average % 1 for c in finished[-5:])      # real averages between two ticks are compared, too
 
     # the values the chart calculates into its candles are the same as without a rolling chart attached
     alone = Chart(4)

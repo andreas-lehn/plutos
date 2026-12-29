@@ -48,17 +48,3 @@ def test_session():
     assert s == start
     assert e == end
 
-
-def test_sample_index():
-    tz = ZoneInfo('America/Chicago')
-    start = datetime(2026,  9, 30, 17, tzinfo=tz)
-    end   = datetime(2026, 10,  1, 17, tzinfo=tz)
-
-    for i in range(60):
-        ts = start.timestamp() + i + i * 0.01
-        assert cme.sample_index(ts) == i
-    
-    for i in range(60):
-        ts = end.timestamp() - (60 - i) + i * 0.01
-        assert cme.sample_index(ts) == (24 * 60 * 60 - (60 - i))
-

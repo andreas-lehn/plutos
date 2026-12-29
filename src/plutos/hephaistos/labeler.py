@@ -59,8 +59,8 @@ def trade_results(candles: list):
     (ignoring the model signal): not trading locked, the entry conditions of
     PositionManager.entry_stop_loss are met, and there is a next candle for the entry.
 
-    The risk is the distance in ticks from the close to the initial stop loss,
-    as the position manager checks it at the entry. None if no entry is possible.
+    The risk is the distance in ticks from the entry price at the close (see PositionManager.entry_price)
+    to the initial stop loss, as the position manager checks it at the entry. None if no entry is possible.
 
     The result is the gross profit in ticks of a trade entered at this candle,
     if the position manager would have been allowed to enter (ignoring the model signal),
@@ -69,7 +69,8 @@ def trade_results(candles: list):
     or the trade is not finished at the end of the chart.
     A trade entered before a trading lock goes on within the lock, as in the position manager.
 
-    Prices as in 'plutos estimate': entry at the open of the next candle, stop out at the active stop.
+    Prices as in 'plutos estimate': entry at the open of the next candle, rounded against the position
+    (see PositionManager.entry_price), stop out at the active stop.
     """
     # light copies: the position manager writes its decisions into the candles it gets,
     # this must not overwrite the decisions of a real simulation in the chart
@@ -88,7 +89,7 @@ def trade_results(candles: list):
             stop_loss = PositionManager.entry_stop_loss(side, candle, view)
             if stop_loss is None:
                 continue
-            risk = (candle.close - stop_loss) * side
+            risk = (PositionManager.entry_price(side, candle.close) - stop_loss) * side
             result = play_trade(candles, copies, n, side, stop_loss, candle.atr)
             if side > 0:
                 candle.pre_long, candle.risk_long, candle.result_long = True, risk, result
@@ -100,7 +101,7 @@ def play_trade(candles: list, copies: list, n: int, contracts: int, stop_loss: i
     """ play a trade entered at candle n with the position manager, returns the gross result in ticks """
     pm = PositionManager()
     pm.enter(contracts, stop_loss, atr)
-    entry = candles[n + 1].open
+    entry = PositionManager.entry_price(contracts, candles[n + 1].open)
     for i in range(n + 1, len(candles) - 1):
         active_stop = pm.stop_loss
         pm.on_candle(copies[i], None)
