@@ -7,9 +7,8 @@ interface to market data
 """
 
 import click
-import math
 
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 
@@ -49,12 +48,3 @@ def session(dt: datetime) -> tuple[datetime, datetime]:
     end_date = datetime(dt.year, dt.month, dt.day, 17, 0, tzinfo=ZoneInfo("America/Chicago"))
     start_date = end_date - timedelta(days=1)
     return (start_date.astimezone(UTC), end_date.astimezone(UTC))
-
-
-def sample_index(timestamp: float) -> int:
-    """ calculate the index of a sample in a CME session based on a given date """
-    dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
-    start, end = session(dt)
-    if dt >= end:
-        start = end
-    return math.floor((dt - start).total_seconds())

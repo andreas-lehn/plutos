@@ -220,7 +220,7 @@ def test_sample_index_of_a_trade_just_before_a_full_second(dbn_path):
     """ the index of a sample is the second of its trades, also if its last trade lies just before the next second
 
     Case of 2026-11-13: the last trade of second 9778 of the session came 561 ns before the full second.
-    As seconds in a float, cme.sample_index rounded it to the next second: the sample got the index 9779,
+    As seconds in a float, the former cme.sample_index rounded it to the next second: the sample got the index 9779,
     the next sample as well. In a chart of 12 s candles this gave two candles with the index 814.
     """
     ts_events = [1794534177_907567145, 1794534178_999999439, 1794534179_339723955]   # seconds 9777, 9778, 9779
