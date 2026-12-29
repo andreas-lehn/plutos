@@ -20,7 +20,7 @@ from .sample import VolumeProfile, Sample, OrderFlow
 class Candle:
     """ accumulates multipe samples """
 
-    def __init__(self, size: int = 36):
+    def __init__(self, size: int = 12):
         if size <= 0:
             raise ValueError(f"Candle(): 'size' must be greater than zero")
         
@@ -665,7 +665,7 @@ class MarketModel:
 
 @click.command('chart')
 @click.argument('file', type=click.Path(), help='name of marked data file (.dbn)')
-@click.option('-s', '--candle-size', type=int, default=36, help="size of candle in seconds")
+@click.option('-s', '--candle-size', type=int, default=12, help="size of candle in seconds")
 @click.option('-n', '--num', type=int, default=0, help='number of candles')
 @click.option('-p', '--volume-profile', is_flag=True, help="output volume profile")
 def chart_cmd(file: Path, candle_size: int, num: int, volume_profile: bool): # pragma: no cover
