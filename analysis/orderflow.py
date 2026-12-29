@@ -13,8 +13,8 @@ from pathlib import Path
 
 import databento as db
 
-from plutos import cme
 from plutos.chart import Chart, MarketModel
+from plutos.marketdata import SampleBuilder
 from plutos.kairos import config
 
 
@@ -27,7 +27,7 @@ def main(dbn: str, out: str):
 
     buy, sell, other = defaultdict(int), defaultdict(int), defaultdict(int)
     for r in db.DBNStore.from_file(dbn):
-        idx = cme.sample_index(r.ts_event / 10**9) // config.CANDLE_SIZE
+        idx = SampleBuilder.sample_index(r.ts_event) // config.CANDLE_SIZE
         side = r.side
         if side == 'B':
             buy[idx] += r.size
